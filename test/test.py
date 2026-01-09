@@ -1,6 +1,6 @@
 from src.chunking.chunking import chunk_documents
 
-with open('/Users/nitishkumar/Documents/conversestional_ai/test/test_document.txt', 'r') as f:
+with open('test_document.txt', 'r') as f:
     document = f.read()
 
 chunks = chunk_documents([document], chunk_size=50, overlap=0.2)
