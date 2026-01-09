@@ -1,4 +1,4 @@
-from chunking import chunk_documents
+from src.chunking.chunking import chunk_documents
 
 with open('/Users/nitishkumar/Documents/conversestional_ai/test_document.txt', 'r') as f:
     document = f.read()
