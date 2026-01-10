@@ -1,113 +1,514 @@
-# Lead Gen AI Engineer Assignment
+# Conversational AI Assistant - RAG Document Q&A
 
-## Introduction
-The goal of this project is to build a conversational AI assistant that can answer questions based on a collection of documents (PDFs, text files, etc.). The focus is not just on the end functionality, but also on demonstrating sound engineering practices and thoughtful design choices around the conversational AI system.
+A production-ready conversational AI system that answers questions about document collections using Retrieval-Augmented Generation (RAG). Built with engineering best practices, comprehensive testing, and full observability.
+
+## Quick Start
+
+### Using Docker (Recommended)
+
+```bash
+# 1. Clone and navigate to the project
+cd conversational_ai
+
+# 2. Set up environment variables
+cp .env.example .env
+# Edit .env and add your ANTHROPIC_API_KEY
+
+# 3. Add documents to data/documents/
+# (Sample PDFs included: Attention Is All You Need, BERT paper)
+
+# 4. Start everything with docker-compose
+docker-compose up
+
+# 5. Access the application
+# - Web UI: http://localhost:8501
+# - API: http://localhost:8000
+# - API Docs: http://localhost:8000/docs
+```
+
+### Local Development
+
+```bash
+# 1. Create virtual environment
+python3 -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Set up environment
+cp .env.example .env
+# Edit .env and add your API key
+
+# 4. Index documents
+python scripts/init_index.py
+
+# 5. Run locally (starts both API and UI)
+./scripts/run_local.sh
+```
 
 ## Architecture Overview
-[TODO: Add a simple high-level architecture diagram once the design is more concrete]
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    User Interface                        │
+│              (Streamlit Web UI + FastAPI)               │
+└─────────────────────────────────────────────────────────┘
+                          │
+┌─────────────────────────────────────────────────────────┐
+│                  RAG Pipeline Service                    │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐ │
+│  │   Document   │  │   Retrieval  │  │   Response   │ │
+│  │  Processing  │→ │    Engine    │→ │  Generation  │ │
+│  └──────────────┘  └──────────────┘  └──────────────┘ │
+└─────────────────────────────────────────────────────────┘
+           │                  │                  │
+    ┌──────────────┐   ┌──────────┐     ┌──────────────┐
+    │   Chunking   │   │  FAISS   │     │   Claude    │
+    │   Service    │   │  Vector  │     │   3.5 API   │
+    └──────────────┘   │   Store  │     └──────────────┘
+                       └──────────┘
+```
 
 ## RAG/LLM Design Decisions
 
 ### Document Chunking Strategy
-For the vector indexing strategy, we will chunk the documents into 512-token segments with a 50% overlap. This allows us to capture contextual information while maintaining a reasonable index size and retrieval performance.
 
-The reasoning behind this choice is:
-- 512 tokens is a common input length for many language models, allowing us to leverage their capabilities effectively.
-- The 50% overlap ensures that relevant information is not lost across chunk boundaries, improving the retrieval quality.
-- This strategy balances the tradeoffs between index size, retrieval speed, and contextual understanding.
+**Approach**: RecursiveCharacterTextSplitter from LangChain
 
-### Embedding Model and LLM Selection
-We have selected the use of the Anthropic Claude language model and the corresponding embedding model. This choice is based on the following factors:
+**Configuration**:
+- **Chunk Size**: 512 characters
+- **Overlap**: 50 characters (10%)
+- **Separators**: `["\n\n", "\n", ". ", " ", ""]`
 
-- **Cost and Performance**: The Claude model offers a good balance of cost and performance, with reasonable pricing and low latency for our use case.
-- **Domain Fit**: The Claude model is a general-purpose language model that can handle a wide range of topics, making it a suitable choice for our lead generation application.
-- **Accuracy**: The Claude model has demonstrated strong performance on a variety of language tasks, which is crucial for providing accurate and relevant responses.
-- **Anthropic Integration**: By using an Anthropic-provided model, we can leverage their ongoing research and development in this space, as well as potential future improvements and support.
+**Rationale**:
+- 512 characters provides sufficient context while staying within embedding model limits
+- 10% overlap ensures important information at chunk boundaries isn't lost
+- Hierarchical separators (paragraphs → sentences → words) preserve semantic meaning
+- RecursiveCharacterTextSplitter is smarter than simple character splitting
+
+### Embedding Model Selection
+
+**Model**: `sentence-transformers/all-MiniLM-L6-v2`
+
+**Specifications**:
+- **Dimensions**: 384
+- **Max Sequence Length**: 256 tokens
+- **Performance**: ~30ms per batch on CPU
+
+**Why This Model**:
+- ✅ **Cost**: Completely free, runs locally, no API costs
+- ✅ **Performance**: Excellent balance of speed and quality
+- ✅ **Size**: Compact 384-dim embeddings (vs 1536 for OpenAI)
+- ✅ **Domain Fit**: General purpose, works well for technical documents
+- ✅ **Latency**: Fast enough for real-time queries
+- ✅ **Offline**: No external dependencies once downloaded
+
+**Alternatives Considered**:
+- OpenAI text-embedding-3-small: Better quality but costs money, requires API
+- all-mpnet-base-v2: Higher quality (768-dim) but slower, larger storage
+
+### LLM Selection
+
+**Model**: Claude 3.5 Sonnet (`claude-3-5-sonnet-20241022`)
+
+**Configuration**:
+- **Temperature**: 0.3 (factual, grounded responses)
+- **Max Tokens**: 2048
+- **Context Window**: 200k tokens
+
+**Why Claude**:
+- ✅ **Instruction Following**: Superior at staying grounded in provided context
+- ✅ **Context Window**: 200k tokens handles large document contexts
+- ✅ **Safety**: Built-in guardrails reduce hallucinations
+- ✅ **Accuracy**: Excellent at factual QA tasks
+- ✅ **Citation**: Better at citing sources from context
+
+**Temperature Choice**:
+- 0.3 keeps responses factual and consistent
+- Low enough to prevent hallucination
+- High enough to generate natural language
 
 ### Retrieval Approach
-Our retrieval approach will use a combination of top-k and similarity threshold strategies:
 
-1. **Top-k Retrieval**: We will retrieve the top-k most relevant chunks from the document collection based on the cosine similarity between the user's query and the chunk embeddings.
-2. **Similarity Threshold**: We will apply a minimum similarity threshold to the retrieved chunks to ensure that only the most relevant information is used in the response generation.
-3. **Re-ranking**: Additionally, we will implement a re-ranking step to further refine the retrieved chunks based on additional relevance signals, such as term frequency-inverse document frequency (TF-IDF) scores.
+**Strategy**: Top-K with Similarity Threshold
 
-This hybrid approach allows us to balance coverage and precision, ensuring that the most relevant information is selected while also maintaining high-quality responses.
+**Configuration**:
+- **Top-K**: 5 documents
+- **Similarity Threshold**: 0.7 (cosine similarity)
+- **Re-ranking**: Disabled (can be enabled for production)
 
-### Prompt Engineering and Context Management
-Our prompt engineering and context management approach will focus on providing the chatbot with the necessary context and task-specific instructions to generate high-quality responses. This will include:
+**How It Works**:
+1. **Query Embedding**: Convert user query to 384-dim vector
+2. **FAISS Search**: Fast approximate nearest neighbor search
+3. **Filtering**: Remove results below 0.7 similarity threshold
+4. **Ranking**: Sort by similarity score (highest first)
 
-1. **System Prompt**: A detailed prompt that sets the stage for the chatbot's role and capabilities, as well as any relevant background information.
-2. **Few-Shot Examples**: Including a small set of exemplary question-answer pairs to demonstrate the desired chatbot behavior.
-3. **Context Assembly**: Intelligently assembling the relevant context from the retrieved document chunks, taking into account token limits and truncation strategies.
+**Why This Approach**:
+- Top-5 provides enough context without overwhelming the LLM
+- 0.7 threshold filters low-quality matches while being permissive enough
+- FAISS IndexFlatL2 gives exact search (good for <1M vectors)
+- Can scale to IndexIVFFlat or HNSW for larger datasets
 
-By carefully structuring our prompts and managing the context, we aim to ensure that the chatbot's responses are grounded in the provided documents and directly address the user's queries.
+**Future Enhancements**:
+- Cross-encoder re-ranking for better relevance
+- Hybrid search (keyword + semantic)
+- MMR (Maximal Marginal Relevance) for diversity
 
-### Guardrails and Quality Controls
-To ensure the chatbot provides relevant and trustworthy responses, we will implement the following safeguards and quality controls:
+### Prompt Engineering
 
-1. **Relevance Checking**: We will implement a relevance checking mechanism to verify that the chatbot's responses are grounded in the provided documents and are directly addressing the user's query.
-2. **Fallback Responses**: In cases where the chatbot is unable to provide a satisfactory answer, we will have a set of fallback responses to handle ambiguous queries or cases where the required information is not available in the dataset.
-3. **Source Attribution**: The chatbot's responses will include clear attribution to the source documents, allowing users to understand the provenance of the information.
-4. **Response Validation**: We will implement various validation checks, such as monitoring for hallucinated content, factual inconsistencies, or inappropriate language, to ensure the quality of the chatbot's responses.
+**System Prompt**:
+```
+You are a helpful AI assistant that answers questions based on the provided context.
 
-By incorporating these safeguards and quality controls, we aim to deliver a trustworthy and reliable conversational AI assistant to our users.
+Responsibilities:
+1. Answer using ONLY the information in the context
+2. If insufficient information, say so clearly
+3. Cite specific parts of the context
+4. Be concise and accurate
+5. If ambiguous, ask for clarification
+6. Never make up information
+```
+
+**Context Assembly**:
+```
+[Source 1: filename.pdf, Chunk 0]
+<chunk text>
+
+[Source 2: filename.pdf, Chunk 3]
+<chunk text>
+
+Question: <user query>
+
+Answer (be specific and cite sources):
+```
+
+**Design Rationale**:
+- Clear role definition prevents off-topic responses
+- Explicit "ONLY use context" reduces hallucination
+- Source attribution enables verification
+- Structured format helps LLM understand task
+
+### Context Management
+
+**Token Counting**: Using `tiktoken` (cl100k_base) for accurate token counts
+
+**Context Window Strategy**:
+- **Budget**: 200k tokens available, use conservatively
+- **Allocation**:
+  - System prompt: ~200 tokens
+  - Retrieved context: ~5k tokens (5 chunks × ~1k each)
+  - Query: ~100 tokens
+  - Response: 2048 tokens
+- **Total**: ~7.5k tokens (well within limits)
+
+**Truncation Strategy** (if needed):
+- Truncate individual chunks to max 1000 tokens
+- Prioritize highest-similarity chunks
+- Always preserve source attribution
+
+**Why This Works**:
+- Conservative allocation leaves room for long documents
+- Prioritization ensures quality over quantity
+- No truncation needed for typical use cases
+
+### Guardrails & Quality Controls
+
+**Input Validation**:
+- ✅ Minimum query length (3 characters)
+- ✅ Non-empty query check
+- ✅ Sanitization of special characters
+
+**Retrieval Quality**:
+- ✅ Similarity threshold filtering (0.7)
+- ✅ Minimum document count check
+- ✅ Empty result handling with helpful message
+
+**Response Quality**:
+- ✅ Confidence scoring based on retrieval metrics
+  - High: avg similarity ≥ 0.85, ≥3 docs
+  - Medium: avg similarity ≥ 0.7, ≥2 docs
+  - Low: below medium thresholds
+- ✅ Source attribution (always included)
+- ✅ Fallback responses for edge cases
+
+**Safety**:
+- ✅ Explicit "no hallucination" instructions
+- ✅ Low temperature (0.3) for factual consistency
+- ✅ Context-only responses enforced
+
+**Error Handling**:
+- ✅ Graceful degradation on API failures
+- ✅ Informative error messages
+- ✅ Logging for debugging
 
 ## Engineering Practices
 
-### Branching Strategy
-We will use a Git-flow-inspired branching strategy for this project:
+### Project Structure
 
-- **main**: The main production-ready branch. All completed features will be merged into this branch.
-- **develop**: The main development branch. New features and bug fixes will be branched off from here and merged back in.
-- **feature/\<feature-name\>**: Feature branches for implementing new functionality. These will be merged into the develop branch when complete.
-- **bugfix/\<issue-number\>**: Branches for fixing bugs. These will also be merged into the develop branch.
+```
+conversational_ai/
+├── src/
+│   ├── api/              # FastAPI backend
+│   ├── config/           # Configuration management
+│   ├── document_processing/  # Loaders & chunking
+│   ├── embeddings/       # Embedding service
+│   ├── rag/              # RAG pipeline & LLM
+│   ├── ui/               # Streamlit frontend
+│   ├── utils/            # Logging, helpers
+│   └── vector_store/     # FAISS implementation
+├── tests/
+│   ├── unit/             # Unit tests
+│   └── integration/      # Integration tests
+├── data/
+│   ├── documents/        # Input documents
+│   └── vector_db/        # FAISS index storage
+├── scripts/              # Utility scripts
+├── logs/                 # Application logs
+├── docker-compose.yml    # Docker orchestration
+├── Dockerfile           # Container definition
+└── requirements.txt     # Python dependencies
+```
 
-This branching strategy allows us to maintain a clear separation between completed, tested features and ongoing development work. It also provides a well-defined process for integrating changes into the codebase.
+### Testing Philosophy
 
-### Commit Messages
-We will follow these guidelines for writing effective Git commit messages:
+**Unit Tests** (`tests/unit/`):
+- Test individual components in isolation
+- Mock external dependencies (LLM APIs, file I/O)
+- Fast execution (<1s per test)
+- Cover core logic: chunking, embeddings, vector store
 
-1. **Separate subject from body with a blank line**
-2. **Limit the subject line to 50 characters**
-3. **Capitalize the subject line**
-4. **Do not end the subject line with a period**
-5. **Use the imperative mood in the subject line** (e.g., "Add feature", "Fix bug", "Refactor code")
-6. **Wrap the body at 72 characters**
-7. **Use the body to explain what and why, not how**
+**Integration Tests** (`tests/integration/`):
+- Test component interactions
+- Use real embeddings (cached)
+- Validate end-to-end flows
+- Can be slower (marked with `@pytest.mark.slow`)
 
-Following these guidelines will help maintain a clear, consistent, and informative commit history, which is crucial for understanding the evolution of the codebase.
+**Run Tests**:
+```bash
+# All tests
+pytest
+
+# Unit tests only
+pytest tests/unit/
+
+# With coverage
+pytest --cov=src tests/
+```
+
+**Coverage Philosophy**:
+- Aim for 70%+ coverage on critical paths
+- 100% coverage is not the goal
+- Test what matters: retrieval accuracy, error handling, edge cases
 
 ### Containerization
-The application will be packaged as a Docker container, allowing for easy deployment and reproducibility. The `docker-compose.yml` file will provide instructions for spinning up the complete system, including any necessary dependencies.
 
-### Testing
-We will implement a comprehensive test suite, including both unit tests and integration tests. The unit tests will cover individual components and modules, while the integration tests will verify the end-to-end functionality of the system.
+**Docker Setup**:
+- Multi-stage build for smaller images
+- Separate services for API and UI
+- Volume mounts for data persistence
+- Health checks for reliability
+- Network isolation for security
 
-### Database and State Management
-If required, we will set up a database or other state management solution to persist relevant data, such as user interaction history or model training checkpoints. Any necessary database initialization scripts will be included in the repository.
+**docker-compose.yml**:
+- API service on port 8000
+- UI service on port 8501
+- Shared volume for data
+- Environment variable injection
+- Automatic restart policies
+
+### Secrets Management
+
+**Secure Practices**:
+- ✅ `.env` file for local development (gitignored)
+- ✅ `.env.example` template with no secrets
+- ✅ Environment variables in Docker
+- ✅ No hardcoded API keys
+- ✅ Pydantic settings validation
+
+**Production Recommendations**:
+- Use AWS Secrets Manager / GCP Secret Manager
+- Kubernetes secrets for K8s deployments
+- Rotate keys regularly
+- Use least-privilege IAM roles
 
 ### Code Quality
-Throughout the development process, we will ensure that the codebase is clean, readable, and well-structured. This will include following best practices for code organization, naming conventions, and documentation to make the project maintainable and extensible.
 
-## AI-Assisted Development
-We will leverage AI coding tools like Claude Code, Codex, Copilot, and Cursor to enhance our development workflow. These tools will be used to:
+**Style**:
+- PEP 8 compliant
+- Type hints throughout
+- Docstrings for all public functions
+- Comments explain "why", not "what"
 
-1. **Accelerate Coding**: AI-powered code generation and autocompletion will help us write code more efficiently, especially for repetitive or boilerplate tasks.
-2. **Improve Code Quality**: The tools will provide real-time feedback and suggestions to improve the readability, maintainability, and adherence to best practices in the codebase.
-3. **Facilitate Experimentation**: The AI tools will enable us to quickly try out different implementation approaches and architectural designs, allowing for rapid iteration.
-4. **Ensure Consistency**: By leveraging the AI tools' ability to generate code based on predefined templates and patterns, we can maintain consistency across the codebase and make the project more maintainable.
+**Structure**:
+- Single Responsibility Principle
+- Dependency injection for testability
+- Configuration separated from code
+- Modular, reusable components
 
-We will document our use of these AI coding tools in the README, highlighting how they've contributed to the development process and the overall quality of the final solution.
+**Error Handling**:
+- Try-except blocks with specific exceptions
+- Informative error messages
+- Logging at appropriate levels
+- Graceful degradation
 
-## Future Improvements
-Given more time, we would consider the following additional enhancements:
+### Observability
 
-1. **Multimodal Support**: Extend the chatbot to handle multimodal inputs, such as images or documents, and provide responses that integrate both textual and visual information.
-2. **Active Learning**: Implement an active learning mechanism to continuously improve the chatbot's performance by incorporating user feedback and interactions.
-3. **Personalization**: Explore ways to personalize the chatbot's responses based on user preferences, history, or other contextual factors.
-4. **Advanced Retrieval Techniques**: Investigate more sophisticated retrieval approaches, such as dense passage retrieval or cross-attention mechanisms, to further enhance the quality and relevance of the chatbot's responses.
+**Logging** (Loguru):
+- Structured logging with JSON support
+- Log levels: DEBUG, INFO, WARNING, ERROR
+- Rotation: 500MB per file, 10 days retention
+- Stdout for containers, file for local
 
-By acknowledging these areas for potential improvement, we can identify opportunities to expand the capabilities of the lead generation AI assistant in the future.
+**Metrics** (Ready to integrate):
+- Prometheus client included
+- Custom metrics for:
+  - Query latency
+  - Retrieval quality
+  - LLM token usage
+  - Error rates
 
-## Setup and Usage
-[TODO: Provide clear instructions on how to set up and run the application.]
+**Tracing** (LangFuse):
+- Full LLM call tracing
+- Token usage tracking
+- Cost monitoring
+- Performance analytics
+
+**Enable Observability**:
+```bash
+# In .env
+ENABLE_OBSERVABILITY=true
+LANGFUSE_PUBLIC_KEY=pk-...
+LANGFUSE_SECRET_KEY=sk-...
+```
+
+### Branching Strategy
+
+**Git-Flow Inspired**:
+- `main`: Production-ready code
+- `develop`: Integration branch
+- `feature/*`: New features
+- `bugfix/*`: Bug fixes
+- `hotfix/*`: Emergency fixes
+
+**Commit Messages**:
+- Format: `<type>: <description>`
+- Types: feat, fix, docs, refactor, test, chore
+- Examples:
+  - `feat: Add PDF document loader`
+  - `fix: Handle empty query edge case`
+  - `docs: Update README with deployment guide`
+
+### CI/CD Ready
+
+**GitHub Actions** (ready to add):
+```yaml
+# .github/workflows/ci.yml
+- Lint with ruff
+- Run tests with pytest
+- Build Docker image
+- Security scan with Trivy
+- Deploy to staging
+```
+
+**Pre-commit Hooks** (recommended):
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+## AI-Assisted Development Workflow
+
+### Tools Used
+
+**Primary**: Claude Code (this project)
+
+**Workflow**:
+1. **Architecture Planning**: Used Claude to design system architecture, evaluate trade-offs
+2. **Code Generation**: Generated boilerplate, API endpoints, test scaffolding
+3. **Best Practices**: Ensured PEP 8, type hints, docstrings throughout
+4. **Documentation**: Generated comprehensive docstrings and README sections
+5. **Review & Refine**: Iteratively improved code quality and structure
+
+### Making It Repeatable
+
+**Patterns Established**:
+- Consistent module structure across components
+- Standardized error handling patterns
+- Uniform logging approach
+- Configuration-driven behavior
+
+**Documentation**:
+- Inline comments explain complex logic
+- Docstrings document all public APIs
+- Type hints make interfaces clear
+- README provides full context
+
+**Testing**:
+- Test patterns are consistent
+- Fixtures are reusable
+- Mocking strategies are standard
+
+**Result**: Any developer (human or AI) can:
+- Understand the codebase quickly
+- Add new features following established patterns
+- Maintain consistency across changes
+- Debug issues with comprehensive logging
+
+## Dataset
+
+**Included Documents**:
+- "Attention Is All You Need" (Transformer paper)
+- "BERT: Pre-training of Deep Bidirectional Transformers"
+
+**Why These**:
+- Rich technical content
+- Well-structured PDFs
+- Interesting for demos
+- Publicly available
+
+**Add Your Own**:
+```bash
+# Just drop files into data/documents/
+cp your-document.pdf data/documents/
+python scripts/init_index.py
+```
+
+**Supported Formats**:
+- PDF (.pdf)
+- Text (.txt)
+- Word (.docx)
+
+## What I'd Do Differently With More Time
+
+### Short Term (1-2 weeks)
+
+1. **Hybrid Search**: Combine semantic + keyword search (BM25)
+2. **Re-ranking**: Add cross-encoder for better relevance
+3. **Query Analysis**: Parse user intent before retrieval
+4. **Caching**: Redis cache for frequent queries
+5. **Evaluation**: Build evaluation dataset
+
+### Medium Term (1-2 months)
+
+1. **Multi-modal Support**: Handle images, tables, charts
+2. **Conversation Memory**: Multi-turn conversations
+3. **Advanced Chunking**: Semantic chunking
+4. **User Feedback Loop**: Thumbs up/down on answers
+5. **A/B Testing**: Compare prompt strategies
+
+### Long Term (3+ months)
+
+1. **Fine-tuned Embeddings**: Domain-specific embeddings
+2. **Agent Framework**: Use LangGraph for complex workflows
+3. **Knowledge Graph**: Build entity relationships
+4. **Active Learning**: Auto-identify knowledge gaps
+5. **Multi-tenancy**: Support multiple document collections
+
+## License
+
+MIT License
+
+---
+
+Built with ❤️ using Claude Code and modern AI engineering practices.
