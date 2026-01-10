@@ -29,6 +29,9 @@ class LLMConfig(BaseModel):
 
 class EmbeddingConfig(BaseModel):
     """Embedding model configuration"""
+
+    model_config = {"protected_namespaces": ()}
+
     model_name: str = Field(
         default="sentence-transformers/all-MiniLM-L6-v2",
         description="Embedding model from sentence-transformers"

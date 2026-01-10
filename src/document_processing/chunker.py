@@ -3,7 +3,7 @@ Document chunking with advanced strategies.
 Uses LangChain's RecursiveCharacterTextSplitter for intelligent chunking.
 """
 from typing import List, Dict, Optional
-from langchain.text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 import tiktoken
 from src.utils.logger import get_logger
 from src.config.settings import settings
@@ -65,8 +65,6 @@ class DocumentChunker:
         Returns:
             List of dictionaries containing chunk text and metadata
         """
-        from langchain_text_splitters import RecursiveCharacterTextSplitter
-
         # Use RecursiveCharacterTextSplitter for better semantic chunking
         text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.chunk_size,
