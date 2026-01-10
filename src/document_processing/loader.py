@@ -1,9 +1,10 @@
 """
-Document loader for various file formats (PDF, TXT, DOCX).
+Document loader for various file formats (PDF, TXT, DOCX, CSV).
 Handles document loading with proper error handling and validation.
 """
 from pathlib import Path
 from typing import List, Dict, Optional
+import csv
 from pypdf import PdfReader
 import docx
 from src.utils.logger import get_logger
@@ -31,7 +32,7 @@ class Document:
 class DocumentLoader:
     """Loads documents from various file formats"""
 
-    SUPPORTED_FORMATS = {".pdf", ".txt", ".docx"}
+    SUPPORTED_FORMATS = {".pdf", ".txt", ".docx", ".csv"}
 
     @classmethod
     def load_file(cls, file_path: Path) -> Document:
@@ -67,6 +68,8 @@ class DocumentLoader:
                 content = cls._load_txt(file_path)
             elif suffix == ".docx":
                 content = cls._load_docx(file_path)
+            elif suffix == ".csv":
+                content = cls._load_csv(file_path)
             else:
                 raise ValueError(f"Unsupported format: {suffix}")
 
@@ -135,6 +138,40 @@ class DocumentLoader:
         except Exception as e:
             logger.error(f"Error reading DOCX {file_path}: {e}")
             raise ValueError(f"Failed to read DOCX: {e}")
+
+    @staticmethod
+    def _load_csv(file_path: Path) -> str:
+        """Load CSV file and convert to text format"""
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                rows = list(reader)
+
+                if not rows:
+                    return ""
+
+                # Format as readable text
+                text_parts = []
+                headers = rows[0].keys()
+
+                # Add header information
+                text_parts.append(f"CSV File: {file_path.name}")
+                text_parts.append(f"Columns: {', '.join(headers)}")
+                text_parts.append(f"Total Rows: {len(rows)}\n")
+
+                # Convert each row to text
+                for idx, row in enumerate(rows, 1):
+                    row_text = f"Row {idx}:"
+                    for key, value in row.items():
+                        if value:  # Only include non-empty values
+                            row_text += f"\n  {key}: {value}"
+                    text_parts.append(row_text)
+
+                return "\n\n".join(text_parts)
+
+        except Exception as e:
+            logger.error(f"Error reading CSV {file_path}: {e}")
+            raise ValueError(f"Failed to read CSV: {e}")
 
     @classmethod
     def load_directory(
