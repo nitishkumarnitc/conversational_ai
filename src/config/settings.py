@@ -1,0 +1,131 @@
+"""
+Configuration settings for the RAG application.
+Loads environment variables and provides centralized config management.
+"""
+import os
+from pathlib import Path
+from typing import Optional
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+
+# Project root directory
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+DATA_DIR = PROJECT_ROOT / "data"
+DOCUMENTS_DIR = DATA_DIR / "documents"
+VECTOR_DB_DIR = DATA_DIR / "vector_db"
+
+
+class LLMConfig(BaseModel):
+    """LLM configuration settings"""
+    provider: str = Field(default="anthropic", description="LLM provider: anthropic or openai")
+    model: str = Field(default="claude-3-5-sonnet-20241022", description="Model identifier")
+    temperature: float = Field(default=0.3, ge=0.0, le=1.0)
+    max_tokens: int = Field(default=2048, gt=0)
+
+
+class EmbeddingConfig(BaseModel):
+    """Embedding model configuration"""
+    model_name: str = Field(
+        default="sentence-transformers/all-MiniLM-L6-v2",
+        description="Embedding model from sentence-transformers"
+    )
+    dimension: int = Field(default=384, description="Embedding vector dimension")
+
+
+class RAGConfig(BaseModel):
+    """RAG pipeline configuration"""
+    chunk_size: int = Field(default=512, gt=0, description="Document chunk size in characters")
+    chunk_overlap: int = Field(default=50, ge=0, description="Overlap between chunks")
+    top_k: int = Field(default=5, gt=0, description="Number of documents to retrieve")
+    similarity_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    rerank: bool = Field(default=False, description="Enable re-ranking of results")
+
+
+class APIConfig(BaseModel):
+    """API server configuration"""
+    host: str = Field(default="0.0.0.0")
+    port: int = Field(default=8000, gt=0, lt=65536)
+    reload: bool = Field(default=False)
+
+
+class ObservabilityConfig(BaseModel):
+    """Observability and monitoring configuration"""
+    enabled: bool = Field(default=False)
+    langfuse_public_key: Optional[str] = None
+    langfuse_secret_key: Optional[str] = None
+    langfuse_host: str = Field(default="https://cloud.langfuse.com")
+
+
+class Settings(BaseSettings):
+    """Main application settings"""
+
+    # API Keys
+    anthropic_api_key: Optional[str] = Field(default=None, alias="ANTHROPIC_API_KEY")
+    openai_api_key: Optional[str] = Field(default=None, alias="OPENAI_API_KEY")
+
+    # Component configs
+    llm: LLMConfig = Field(default_factory=LLMConfig)
+    embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
+    rag: RAGConfig = Field(default_factory=RAGConfig)
+    api: APIConfig = Field(default_factory=APIConfig)
+    observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
+
+    # Logging
+    log_level: str = Field(default="INFO")
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        case_sensitive = False
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+        # Override from environment variables if present
+        if os.getenv("LLM_MODEL"):
+            self.llm.model = os.getenv("LLM_MODEL")
+        if os.getenv("LLM_TEMPERATURE"):
+            self.llm.temperature = float(os.getenv("LLM_TEMPERATURE"))
+        if os.getenv("MAX_TOKENS"):
+            self.llm.max_tokens = int(os.getenv("MAX_TOKENS"))
+
+        if os.getenv("EMBEDDING_MODEL"):
+            self.embedding.model_name = os.getenv("EMBEDDING_MODEL")
+
+        if os.getenv("CHUNK_SIZE"):
+            self.rag.chunk_size = int(os.getenv("CHUNK_SIZE"))
+        if os.getenv("CHUNK_OVERLAP"):
+            self.rag.chunk_overlap = int(os.getenv("CHUNK_OVERLAP"))
+        if os.getenv("TOP_K_RESULTS"):
+            self.rag.top_k = int(os.getenv("TOP_K_RESULTS"))
+        if os.getenv("SIMILARITY_THRESHOLD"):
+            self.rag.similarity_threshold = float(os.getenv("SIMILARITY_THRESHOLD"))
+
+        if os.getenv("API_HOST"):
+            self.api.host = os.getenv("API_HOST")
+        if os.getenv("API_PORT"):
+            self.api.port = int(os.getenv("API_PORT"))
+
+        if os.getenv("ENABLE_OBSERVABILITY"):
+            self.observability.enabled = os.getenv("ENABLE_OBSERVABILITY").lower() == "true"
+        if os.getenv("LANGFUSE_PUBLIC_KEY"):
+            self.observability.langfuse_public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
+        if os.getenv("LANGFUSE_SECRET_KEY"):
+            self.observability.langfuse_secret_key = os.getenv("LANGFUSE_SECRET_KEY")
+        if os.getenv("LANGFUSE_HOST"):
+            self.observability.langfuse_host = os.getenv("LANGFUSE_HOST")
+
+    def validate_api_keys(self) -> None:
+        """Validate that required API keys are present"""
+        if self.llm.provider == "anthropic" and not self.anthropic_api_key:
+            raise ValueError("ANTHROPIC_API_KEY is required when using Anthropic as LLM provider")
+        if self.llm.provider == "openai" and not self.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is required when using OpenAI as LLM provider")
+
+
+# Global settings instance
+settings = Settings()
