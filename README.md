@@ -2,589 +2,755 @@
 
 A production-ready conversational AI system that answers questions about document collections using Retrieval-Augmented Generation (RAG). Built with engineering best practices, comprehensive testing, and full observability.
 
+## Table of Contents
+
+- [Quick Start](#quick-start)
+  - [Option 1: Docker (Recommended)](#option-1-docker-recommended)
+  - [Option 2: Local Development](#option-2-local-development)
+- [Requirements](#requirements)
+- [Architecture](#architecture)
+- [Configuration](#configuration)
+- [Running the Application](#running-the-application)
+  - [Docker Deployment](#docker-deployment)
+  - [Local Development](#local-development-1)
+  - [Using Ollama (Free Local LLM)](#using-ollama-free-local-llm)
+- [Testing](#testing)
+- [Observability & Monitoring](#observability--monitoring)
+- [RAG Design Decisions](#rag-design-decisions)
+- [Project Structure](#project-structure)
+- [Documentation](#documentation)
+- [What's Next](#whats-next)
+
+---
+
 ## Quick Start
 
-### Option 1: Using Ollama (Free, Local, Recommended for Testing)
+### Option 1: Docker (Recommended)
 
 ```bash
-# 1. Install Ollama (macOS/Linux)
-curl -fsSL https://ollama.com/install.sh | sh
+# 1. Clone and navigate
+cd conversational_ai
 
-# 2. Start Ollama and pull a model
-ollama serve  # Keep this running in one terminal
-ollama pull llama3.2  # In another terminal
-
-# 3. Set up the project
+# 2. Configure environment
 cp .env.example .env
-# The .env is already configured for Ollama with llama3.2
+# Edit .env - Choose LLM provider (ollama/anthropic/openai)
 
-# 4. Install dependencies (Python 3.11 required)
-./setup_python311.sh  # Automated setup with Python 3.11
+# 3. Start all services
+docker-compose up -d
 
-# OR manually:
+# 4. Initialize vector store
+docker-compose exec api python scripts/init_index.py
+
+# 5. Access the application
+# - Web UI: http://localhost:8501
+# - API Docs: http://localhost:8000/docs
+# - Metrics: http://localhost:8000/metrics
+# - Prometheus: http://localhost:9090
+```
+
+### Option 2: Local Development
+
+```bash
+# 1. Install Python 3.11
+./setup_python311.sh  # Automated setup
+# OR
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 5. Index documents
+# 2. Configure environment
+cp .env.example .env
+# Edit .env with your LLM provider settings
+
+# 3. Index documents
 python scripts/init_index.py
 
-# 6. Test the system
-python test_rag_quick.py
+# 4. Test the system
+python -m pytest tests/
 
-# See OLLAMA_SETUP.md for detailed instructions
+# 5. Run services
+# Terminal 1: API
+uvicorn src.api.main:app --reload
+
+# Terminal 2: UI
+streamlit run src/ui/streamlit_app.py
 ```
 
-### Option 2: Using Docker (Recommended for Production)
+---
+
+## Requirements
+
+### System Requirements
+- **Docker**: 20.10+ with Docker Compose 2.0+
+- **OR Python**: 3.11+ (Python 3.11 specifically required for local development)
+- **RAM**: Minimum 4GB available
+- **Disk**: 10GB for images and volumes
+
+### Python Dependencies
+All dependencies in `requirements.txt`:
+- FastAPI + Uvicorn (API server)
+- Streamlit (Web UI)
+- LangChain (LLM framework)
+- FAISS (Vector database)
+- Sentence Transformers (Embeddings)
+- Redis (Caching)
+- Prometheus Client (Metrics)
+- Pydantic V2 (Configuration)
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                Streamlit Web UI (8501)                  │
+└─────────────────────────────────────────────────────────┘
+                          │ HTTP/HTTPS
+                          ▼
+┌─────────────────────────────────────────────────────────┐
+│              FastAPI Server (8000)                       │
+│  Endpoints: /query, /query/stream, /health, /metrics   │
+└─────────────────────────────────────────────────────────┘
+         │              │              │              │
+         ▼              ▼              ▼              ▼
+┌──────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────┐
+│ Redis Cache  │ │RAG Pipeline│ │   FAISS    │ │Prometheus│
+│  (6379)      │ │            │ │Vector Store│ │  (9090)  │
+└──────────────┘ └────────────┘ └────────────┘ └──────────┘
+                       │
+                       ▼
+              ┌─────────────────┐
+              │  LLM Provider   │
+              │ Ollama/Claude/  │
+              │     OpenAI      │
+              └─────────────────┘
+```
+
+**Key Components:**
+- **RAG Pipeline**: Orchestrates retrieval and generation
+- **FAISS Vector Store**: Stores 384-dim embeddings for fast similarity search
+- **Semantic Cache**: Redis-based caching with 95% similarity threshold
+- **Streaming Responses**: Real-time token streaming via NDJSON
+- **Prometheus Metrics**: 15+ metrics for monitoring query performance
+- **Multi-Provider Support**: Works with Ollama, Claude, OpenAI via LangChain
+
+---
+
+## Configuration
+
+### Environment Variables
+
+Copy `.env.example` to `.env` and configure:
 
 ```bash
-# 1. Clone and navigate to the project
-cd conversational_ai
+# LLM Provider (choose one)
+LLM_PROVIDER=ollama              # ollama, anthropic, or openai
 
-# 2. Set up environment variables
-cp .env.example .env
-# Edit .env and choose your LLM provider:
-# - For Ollama: LLM_PROVIDER=ollama (default)
-# - For Claude: LLM_PROVIDER=anthropic (add ANTHROPIC_API_KEY)
-# - For OpenAI: LLM_PROVIDER=openai (add OPENAI_API_KEY)
+# For Ollama (free, local)
+LLM_MODEL=llama3.2
+LLM_BASE_URL=http://localhost:11434/v1
 
-# 3. Add documents to data/documents/
-# (Sample PDFs included: Attention Is All You Need, BERT paper)
+# For Anthropic Claude
+# LLM_PROVIDER=anthropic
+# ANTHROPIC_API_KEY=your_key_here
+# LLM_MODEL=claude-3-5-sonnet-20241022
 
-# 4. Start everything with docker-compose
-docker-compose up
+# For OpenAI
+# LLM_PROVIDER=openai
+# OPENAI_API_KEY=your_key_here
+# LLM_MODEL=gpt-4
 
-# 5. Access the application
-# - Web UI: http://localhost:8501
-# - API: http://localhost:8000
-# - API Docs: http://localhost:8000/docs
+# Embedding Model
+EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+
+# RAG Configuration
+CHUNK_SIZE=512
+CHUNK_OVERLAP=50
+TOP_K_RESULTS=5
+SIMILARITY_THRESHOLD=0.3
+
+# Cache Configuration
+CACHE_ENABLED=true
+REDIS_URL=redis://redis:6379  # Use redis://localhost:6379 for local
+CACHE_TTL=3600
+
+# Observability (optional)
+ENABLE_OBSERVABILITY=false
+LANGFUSE_PUBLIC_KEY=pk-lf-xxx
+LANGFUSE_SECRET_KEY=sk-lf-xxx
+```
+
+### Confidence Thresholds
+
+The system automatically assesses confidence based on retrieval quality:
+
+```bash
+CONFIDENCE_HIGH_THRESHOLD=0.55   # High confidence if avg similarity ≥ 0.55
+CONFIDENCE_MEDIUM_THRESHOLD=0.45 # Medium if ≥ 0.45
+# Below 0.45 = Low confidence
+```
+
+---
+
+## Running the Application
+
+### Docker Deployment
+
+**Start all services:**
+```bash
+docker-compose up -d
+```
+
+**Check status:**
+```bash
+docker-compose ps
+docker-compose logs -f
+```
+
+**Initialize vector store:**
+```bash
+# Index sample documents
+docker-compose exec api python scripts/init_index.py
+
+# Check index size
+docker-compose exec api python -c "
+from src.vector_store.faiss_store import FAISSVectorStore
+store = FAISSVectorStore()
+print(f'Indexed: {store.size} chunks')
+"
+```
+
+**Stop services:**
+```bash
+docker-compose down           # Stop services
+docker-compose down -v        # Stop and remove volumes (⚠️ deletes data)
+```
+
+**Service URLs:**
+- Streamlit UI: http://localhost:8501
+- FastAPI: http://localhost:8000
+- API Docs: http://localhost:8000/docs
+- Health Check: http://localhost:8000/health
+- Metrics: http://localhost:8000/metrics
+- Prometheus: http://localhost:9090
+
+**Add documents:**
+```bash
+# Copy files to documents directory
+cp your-file.pdf data/documents/
+
+# Re-index
+docker-compose exec api python scripts/init_index.py
+```
+
+**View logs:**
+```bash
+docker-compose logs -f api     # API logs
+docker-compose logs -f ui      # UI logs
+docker-compose logs -f         # All logs
+```
+
+**Troubleshooting:**
+
+*Issue: Port already in use*
+```bash
+lsof -i :8000  # Find process using port
+# Change port in docker-compose.yml or kill process
+```
+
+*Issue: Redis connection failed*
+```bash
+docker-compose exec redis redis-cli ping  # Should return PONG
+```
+
+*Issue: Out of memory*
+```yaml
+# In docker-compose.yml, increase memory limit
+services:
+  api:
+    deploy:
+      resources:
+        limits:
+          memory: 4G
 ```
 
 ### Local Development
 
+**Prerequisites:**
 ```bash
-# 1. Create virtual environment
-python3 -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# 2. Install dependencies
-pip install -r requirements.txt
-
-# 3. Set up environment
-cp .env.example .env
-# Edit .env and add your API key
-
-# 4. Index documents
-python scripts/init_index.py
-
-# 5. Run locally (starts both API and UI)
-./scripts/run_local.sh
-```
-
-## Requirements
-
-### Python Version
-**Python 3.11 is required** for this project. The project uses:
-- Pydantic 2.x with specific configuration patterns
-- LangChain with ollama support
-- Type hints and features available in Python 3.11+
-
-**Setup with correct Python version:**
-```bash
-# Automated (recommended)
+# Install Python 3.11
 ./setup_python311.sh
 
-# Manual
-python3.11 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Verify installation
+# Verify
+python --version  # Should show Python 3.11.x
 ./verify_install.sh
 ```
 
-**Note**: If your system default is Python 3.13 or other versions, the setup script will automatically use Python 3.11 for the virtual environment.
+**Setup:**
+```bash
+# Activate virtual environment
+source .venv/bin/activate
 
-## Architecture Overview
+# Install dependencies
+pip install -r requirements.txt
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                    User Interface                        │
-│              (Streamlit Web UI + FastAPI)               │
-└─────────────────────────────────────────────────────────┘
-                          │
-┌─────────────────────────────────────────────────────────┐
-│                  RAG Pipeline Service                    │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐ │
-│  │   Document   │  │   Retrieval  │  │   Response   │ │
-│  │  Processing  │→ │    Engine    │→ │  Generation  │ │
-│  └──────────────┘  └──────────────┘  └──────────────┘ │
-└─────────────────────────────────────────────────────────┘
-           │                  │                  │
-    ┌──────────────┐   ┌──────────┐     ┌──────────────┐
-    │   Chunking   │   │  FAISS   │     │   Claude    │
-    │   Service    │   │  Vector  │     │   3.5 API   │
-    └──────────────┘   │   Store  │     └──────────────┘
-                       └──────────┘
+# Configure
+cp .env.example .env
+# Edit .env with your settings
 ```
 
-## RAG/LLM Design Decisions
+**Run services:**
+```bash
+# Terminal 1: Start API
+uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
 
-### Document Chunking Strategy
+# Terminal 2: Start UI
+streamlit run src/ui/streamlit_app.py
 
-**Approach**: RecursiveCharacterTextSplitter from LangChain
-
-**Configuration**:
-- **Chunk Size**: 512 characters
-- **Overlap**: 50 characters (10%)
-- **Separators**: `["\n\n", "\n", ". ", " ", ""]`
-
-**Rationale**:
-- 512 characters provides sufficient context while staying within embedding model limits
-- 10% overlap ensures important information at chunk boundaries isn't lost
-- Hierarchical separators (paragraphs → sentences → words) preserve semantic meaning
-- RecursiveCharacterTextSplitter is smarter than simple character splitting
-
-### Embedding Model Selection
-
-**Model**: `sentence-transformers/all-MiniLM-L6-v2`
-
-**Specifications**:
-- **Dimensions**: 384
-- **Max Sequence Length**: 256 tokens
-- **Performance**: ~30ms per batch on CPU
-
-**Why This Model**:
-- ✅ **Cost**: Completely free, runs locally, no API costs
-- ✅ **Performance**: Excellent balance of speed and quality
-- ✅ **Size**: Compact 384-dim embeddings (vs 1536 for OpenAI)
-- ✅ **Domain Fit**: General purpose, works well for technical documents
-- ✅ **Latency**: Fast enough for real-time queries
-- ✅ **Offline**: No external dependencies once downloaded
-
-**Alternatives Considered**:
-- OpenAI text-embedding-3-small: Better quality but costs money, requires API
-- all-mpnet-base-v2: Higher quality (768-dim) but slower, larger storage
-
-### LLM Selection
-
-**Framework**: LangChain (unified interface for all providers)
-
-**Primary Model**: Claude 3.5 Sonnet (`claude-3-5-sonnet-20241022`)
-
-**Alternative**: Ollama (Open Source) - **Recommended for Testing**
-
-**Configuration**:
-- **Temperature**: 0.3 (factual, grounded responses)
-- **Max Tokens**: 2048
-- **Context Window**: 200k tokens (Claude), varies by model (Ollama)
-
-**Why LangChain**:
-- ✅ **Unified Interface**: Same code works with all providers
-- ✅ **Easy Switching**: Change provider in .env, no code changes
-- ✅ **Built-in Features**: Retry logic, error handling, prompt templates
-- ✅ **Ecosystem**: Access to chains, agents, tools
-- ✅ **Future-proof**: Easy to add new providers
-
-**Why Claude**:
-- ✅ **Instruction Following**: Superior at staying grounded in provided context
-- ✅ **Context Window**: 200k tokens handles large document contexts
-- ✅ **Safety**: Built-in guardrails reduce hallucinations
-- ✅ **Accuracy**: Excellent at factual QA tasks
-- ✅ **Citation**: Better at citing sources from context
-
-**Why Ollama** (for development/testing):
-- ✅ **Free**: No API costs whatsoever
-- ✅ **Privacy**: Runs completely locally
-- ✅ **Offline**: Works without internet after model download
-- ✅ **Fast Setup**: Models like llama3.2, phi3, mistral
-- ✅ **Configurable**: Easy to switch between models
-
-**Supported Providers** (via LangChain):
-- `anthropic`: Claude 3.5 Sonnet, Claude Opus
-- `openai`: GPT-4, GPT-3.5-turbo, GPT-4o
-- `ollama`: llama3.2, phi3, mistral, qwen2.5 (local, free)
-
-**Temperature Choice**:
-- 0.3 keeps responses factual and consistent
-- Low enough to prevent hallucination
-- High enough to generate natural language
-
-### Retrieval Approach
-
-**Strategy**: Top-K with Similarity Threshold
-
-**Configuration**:
-- **Top-K**: 5 documents
-- **Similarity Threshold**: 0.3 (cosine similarity, tuned for sentence-transformers)
-- **Re-ranking**: Disabled (can be enabled for production)
-
-**How It Works**:
-1. **Query Embedding**: Convert user query to 384-dim vector
-2. **FAISS Search**: Fast approximate nearest neighbor search
-3. **Filtering**: Remove results below 0.3 similarity threshold
-4. **Ranking**: Sort by similarity score (highest first)
-
-**Why This Approach**:
-- Top-5 provides enough context without overwhelming the LLM
-- 0.3 threshold is tuned for sentence-transformers (0.4-0.6 is good similarity)
-- FAISS IndexFlatL2 gives exact search (good for <1M vectors)
-- Can scale to IndexIVFFlat or HNSW for larger datasets
-
-**Future Enhancements**:
-- Cross-encoder re-ranking for better relevance
-- Hybrid search (keyword + semantic)
-- MMR (Maximal Marginal Relevance) for diversity
-
-### Prompt Engineering
-
-**System Prompt**:
-```
-You are a helpful AI assistant that answers questions based on the provided context.
-
-Responsibilities:
-1. Answer using ONLY the information in the context
-2. If insufficient information, say so clearly
-3. Cite specific parts of the context
-4. Be concise and accurate
-5. If ambiguous, ask for clarification
-6. Never make up information
+# OR use the convenience script
+./scripts/run_local.sh
 ```
 
-**Context Assembly**:
-```
-[Source 1: filename.pdf, Chunk 0]
-<chunk text>
-
-[Source 2: filename.pdf, Chunk 3]
-<chunk text>
-
-Question: <user query>
-
-Answer (be specific and cite sources):
+**Index documents:**
+```bash
+python scripts/init_index.py
 ```
 
-**Design Rationale**:
-- Clear role definition prevents off-topic responses
-- Explicit "ONLY use context" reduces hallucination
-- Source attribution enables verification
-- Structured format helps LLM understand task
-
-### Context Management
-
-**Token Counting**: Using `tiktoken` (cl100k_base) for accurate token counts
-
-**Context Window Strategy**:
-- **Budget**: 200k tokens available, use conservatively
-- **Allocation**:
-  - System prompt: ~200 tokens
-  - Retrieved context: ~5k tokens (5 chunks × ~1k each)
-  - Query: ~100 tokens
-  - Response: 2048 tokens
-- **Total**: ~7.5k tokens (well within limits)
-
-**Truncation Strategy** (if needed):
-- Truncate individual chunks to max 1000 tokens
-- Prioritize highest-similarity chunks
-- Always preserve source attribution
-
-**Why This Works**:
-- Conservative allocation leaves room for long documents
-- Prioritization ensures quality over quantity
-- No truncation needed for typical use cases
-
-### Guardrails & Quality Controls
-
-**Input Validation**:
-- ✅ Minimum query length (3 characters)
-- ✅ Non-empty query check
-- ✅ Sanitization of special characters
-
-**Retrieval Quality**:
-- ✅ Similarity threshold filtering (0.7)
-- ✅ Minimum document count check
-- ✅ Empty result handling with helpful message
-
-**Response Quality**:
-- ✅ Confidence scoring based on retrieval metrics
-  - High: avg similarity ≥ 0.85, ≥3 docs
-  - Medium: avg similarity ≥ 0.7, ≥2 docs
-  - Low: below medium thresholds
-- ✅ Source attribution (always included)
-- ✅ Fallback responses for edge cases
-
-**Safety**:
-- ✅ Explicit "no hallucination" instructions
-- ✅ Low temperature (0.3) for factual consistency
-- ✅ Context-only responses enforced
-
-**Error Handling**:
-- ✅ Graceful degradation on API failures
-- ✅ Informative error messages
-- ✅ Logging for debugging
-
-## Engineering Practices
-
-### Project Structure
-
-```
-conversational_ai/
-├── src/
-│   ├── api/              # FastAPI backend
-│   ├── config/           # Configuration management
-│   ├── document_processing/  # Loaders & chunking
-│   ├── embeddings/       # Embedding service
-│   ├── rag/              # RAG pipeline & LLM
-│   ├── ui/               # Streamlit frontend
-│   ├── utils/            # Logging, helpers
-│   └── vector_store/     # FAISS implementation
-├── tests/
-│   ├── unit/             # Unit tests
-│   └── integration/      # Integration tests
-├── data/
-│   ├── documents/        # Input documents
-│   └── vector_db/        # FAISS index storage
-├── scripts/              # Utility scripts
-├── logs/                 # Application logs
-├── docker-compose.yml    # Docker orchestration
-├── Dockerfile           # Container definition
-└── requirements.txt     # Python dependencies
-```
-
-### Testing Philosophy
-
-**Unit Tests** (`tests/unit/`):
-- Test individual components in isolation
-- Mock external dependencies (LLM APIs, file I/O)
-- Fast execution (<1s per test)
-- Cover core logic: chunking, embeddings, vector store
-
-**Integration Tests** (`tests/integration/`):
-- Test component interactions
-- Use real embeddings (cached)
-- Validate end-to-end flows
-- Can be slower (marked with `@pytest.mark.slow`)
-
-**Run Tests**:
+**Run tests:**
 ```bash
 # All tests
 pytest
 
-# Unit tests only
-pytest tests/unit/
-
 # With coverage
 pytest --cov=src tests/
+
+# Integration tests only
+pytest tests/integration/
+
+# Specific test file
+pytest tests/unit/test_pipeline.py
 ```
 
-**Coverage Philosophy**:
-- Aim for 70%+ coverage on critical paths
-- 100% coverage is not the goal
-- Test what matters: retrieval accuracy, error handling, edge cases
+### Using Ollama (Free Local LLM)
 
-### Containerization
+Ollama provides free, local, open-source LLMs - perfect for development and testing.
 
-**Docker Setup**:
-- Multi-stage build for smaller images
-- Separate services for API and UI
-- Volume mounts for data persistence
-- Health checks for reliability
-- Network isolation for security
+**Benefits:**
+- ✅ **Free**: No API costs
+- ✅ **Privacy**: Runs completely locally
+- ✅ **Offline**: Works without internet after model download
+- ✅ **Fast**: Optimized for local inference
+- ✅ **Multiple Models**: Llama, Phi, Mistral, Qwen, and more
 
-**docker-compose.yml**:
-- API service on port 8000
-- UI service on port 8501
-- Shared volume for data
-- Environment variable injection
-- Automatic restart policies
+**Installation:**
+```bash
+# macOS/Linux
+curl -fsSL https://ollama.com/install.sh | sh
 
-### Secrets Management
+# Or macOS with Homebrew
+brew install ollama
+```
 
-**Secure Practices**:
-- ✅ `.env` file for local development (gitignored)
-- ✅ `.env.example` template with no secrets
-- ✅ Environment variables in Docker
-- ✅ No hardcoded API keys
-- ✅ Pydantic settings validation
+**Setup:**
+```bash
+# 1. Start Ollama server (keep running)
+ollama serve
 
-**Production Recommendations**:
-- Use AWS Secrets Manager / GCP Secret Manager
-- Kubernetes secrets for K8s deployments
-- Rotate keys regularly
-- Use least-privilege IAM roles
+# 2. Pull a model (in another terminal)
+ollama pull llama3.2        # 3B - Fast, recommended for testing
+# OR
+ollama pull phi3            # 3.8B - Great for QA tasks
+# OR
+ollama pull mistral         # 7B - Better quality, slower
+# OR
+ollama pull qwen2.5         # 7B - Excellent for technical content
 
-### Code Quality
+# 3. Test the model
+ollama run llama3.2 "What is machine learning?"
+```
 
-**Style**:
-- PEP 8 compliant
-- Type hints throughout
-- Docstrings for all public functions
-- Comments explain "why", not "what"
+**Configure .env:**
+```bash
+LLM_PROVIDER=ollama
+LLM_MODEL=llama3.2
+LLM_BASE_URL=http://localhost:11434/v1
+```
 
-**Structure**:
-- Single Responsibility Principle
-- Dependency injection for testability
-- Configuration separated from code
-- Modular, reusable components
+**Model Comparison:**
 
-**Error Handling**:
-- Try-except blocks with specific exceptions
-- Informative error messages
-- Logging at appropriate levels
-- Graceful degradation
+| Model | Size | Speed | Quality | Best For |
+|-------|------|-------|---------|----------|
+| `llama3.2` | 3B | ⚡⚡⚡ | ⭐⭐⭐ | Development, testing |
+| `phi3` | 3.8B | ⚡⚡⚡ | ⭐⭐⭐⭐ | QA tasks, RAG |
+| `mistral` | 7B | ⚡⚡ | ⭐⭐⭐⭐ | Production |
+| `qwen2.5` | 7B | ⚡⚡ | ⭐⭐⭐⭐ | Technical docs |
 
-### Observability
+**Switching Models:**
+Just change `.env` and restart - no code changes needed!
 
-**Logging** (Loguru):
-- Structured logging with JSON support
-- Log levels: DEBUG, INFO, WARNING, ERROR
-- Rotation: 500MB per file, 10 days retention
-- Stdout for containers, file for local
+**Troubleshooting:**
 
-**Metrics** (Ready to integrate):
-- Prometheus client included
-- Custom metrics for:
-  - Query latency
-  - Retrieval quality
-  - LLM token usage
-  - Error rates
+*Connection refused:*
+```bash
+ollama serve  # Make sure server is running
+```
 
-**Tracing** (LangFuse):
-- Full LLM call tracing
-- Token usage tracking
-- Cost monitoring
-- Performance analytics
+*Model not found:*
+```bash
+ollama pull llama3.2  # Pull model first
+```
 
-**Enable Observability**:
+*Slow responses:*
+- Use smaller model (llama3.2 or phi3)
+- Reduce MAX_TOKENS in .env
+- Close other applications
+
+**Docker Setup (Optional):**
+```bash
+docker pull ollama/ollama
+docker run -d -v ollama:/root/.ollama -p 11434:11434 --name ollama ollama/ollama
+docker exec ollama ollama pull llama3.2
+```
+
+---
+
+## Testing
+
+### UI Testing
+
+**Access the UI:** http://localhost:8501
+
+**Features to test:**
+
+1. **API Connection** (Sidebar)
+   - Should show ✅ API Connected
+   - System info: provider, model, embedding model, document count
+
+2. **Sample Questions** (Sidebar)
+   - Click any suggested question
+   - Question auto-fills and sends
+   - Answer appears with confidence level
+
+3. **Chat Interface**
+   - Type custom questions in chat input
+   - View streaming responses (if enabled)
+   - See confidence levels (HIGH/MEDIUM/LOW)
+   - Expand sources to see citations with similarity scores
+
+4. **Query Settings** (Sidebar)
+   - Adjust "Number of results" (1-10)
+   - Toggle "Include sources"
+   - Changes apply to next query
+
+5. **Response Times**
+   - Each answer shows response time
+   - Cache hits show "(cached)" indicator
+
+6. **Document Management**
+   - Click "🔄 Re-index Documents" to rebuild index
+   - See updated chunk count
+
+7. **Export & Clear**
+   - Export chat history as text file
+   - Clear conversation to start fresh
+
+### Automated Tests
+
+**Run all tests:**
+```bash
+pytest
+```
+
+**Run specific test suites:**
+```bash
+pytest tests/unit/           # Unit tests only
+pytest tests/integration/    # Integration tests
+pytest -k test_query         # Tests matching "test_query"
+```
+
+**With coverage:**
+```bash
+pytest --cov=src --cov-report=html tests/
+open htmlcov/index.html      # View coverage report
+```
+
+**Integration tests (requires running services):**
+```bash
+# Start services first
+docker-compose up -d
+
+# Run integration tests
+pytest tests/integration/test_end_to_end.py
+
+# Tests include:
+# - API health checks
+# - Greeting detection
+# - Cache functionality
+# - Streaming responses
+# - Concurrent queries
+# - Performance benchmarks
+```
+
+---
+
+## Observability & Monitoring
+
+### Quick Access
+
+**Prometheus Metrics:**
+```bash
+curl http://localhost:8000/metrics
+```
+
+**Prometheus UI:**
+```bash
+docker-compose up -d prometheus
+open http://localhost:9090
+```
+
+### Key Metrics
+
+**Query Performance:**
+```promql
+# Query rate (queries per second)
+rate(rag_queries_total[5m])
+
+# P95 latency
+histogram_quantile(0.95, rate(rag_query_duration_seconds_bucket[5m]))
+
+# Average query duration
+rate(rag_query_duration_seconds_sum[5m]) / rate(rag_query_duration_seconds_count[5m])
+```
+
+**Cache Performance:**
+```promql
+# Cache hit rate (%)
+sum(rate(rag_cache_operations_total{result="hit"}[5m])) /
+sum(rate(rag_cache_operations_total[5m])) * 100
+
+# Cache operations by type
+rate(rag_cache_operations_total[5m])
+```
+
+**Error Tracking:**
+```promql
+# Error rate
+rate(rag_errors_total[5m])
+
+# Errors by type
+sum by (error_type) (rate(rag_errors_total[5m]))
+```
+
+**LLM Usage:**
+```promql
+# Token usage rate
+rate(rag_llm_tokens_total[5m])
+
+# Tokens by type
+sum by (token_type) (rate(rag_llm_tokens_total[5m]))
+```
+
+### LangFuse Tracing (Optional)
+
+Enable detailed LLM tracing:
+
 ```bash
 # In .env
 ENABLE_OBSERVABILITY=true
-LANGFUSE_PUBLIC_KEY=pk-...
-LANGFUSE_SECRET_KEY=sk-...
+LANGFUSE_PUBLIC_KEY=pk-lf-xxx
+LANGFUSE_SECRET_KEY=sk-lf-xxx
+LANGFUSE_HOST=https://cloud.langfuse.com
 ```
 
-### Branching Strategy
+**Features:**
+- Trace every LLM call end-to-end
+- Track token usage and costs
+- Monitor latency and errors
+- Analyze query patterns
 
-**Git-Flow Inspired**:
-- `main`: Production-ready code
-- `develop`: Integration branch
-- `feature/*`: New features
-- `bugfix/*`: Bug fixes
-- `hotfix/*`: Emergency fixes
+### Application Logs
 
-**Commit Messages**:
-- Format: `<type>: <description>`
-- Types: feat, fix, docs, refactor, test, chore
-- Examples:
-  - `feat: Add PDF document loader`
-  - `fix: Handle empty query edge case`
-  - `docs: Update README with deployment guide`
-
-### CI/CD Ready
-
-**GitHub Actions** (ready to add):
-```yaml
-# .github/workflows/ci.yml
-- Lint with ruff
-- Run tests with pytest
-- Build Docker image
-- Security scan with Trivy
-- Deploy to staging
-```
-
-**Pre-commit Hooks** (recommended):
+**Docker:**
 ```bash
-pip install pre-commit
-pre-commit install
+docker-compose logs -f api     # API logs
+docker-compose logs -f ui      # UI logs
+tail -f logs/api.log           # Mounted log files
 ```
 
-## AI-Assisted Development Workflow
-
-### Tools Used
-
-**Primary**: Claude Code (this project)
-
-**Workflow**:
-1. **Architecture Planning**: Used Claude to design system architecture, evaluate trade-offs
-2. **Code Generation**: Generated boilerplate, API endpoints, test scaffolding
-3. **Best Practices**: Ensured PEP 8, type hints, docstrings throughout
-4. **Documentation**: Generated comprehensive docstrings and README sections
-5. **Review & Refine**: Iteratively improved code quality and structure
-
-### Making It Repeatable
-
-**Patterns Established**:
-- Consistent module structure across components
-- Standardized error handling patterns
-- Uniform logging approach
-- Configuration-driven behavior
-
-**Documentation**:
-- Inline comments explain complex logic
-- Docstrings document all public APIs
-- Type hints make interfaces clear
-- README provides full context
-
-**Testing**:
-- Test patterns are consistent
-- Fixtures are reusable
-- Mocking strategies are standard
-
-**Result**: Any developer (human or AI) can:
-- Understand the codebase quickly
-- Add new features following established patterns
-- Maintain consistency across changes
-- Debug issues with comprehensive logging
-
-## Dataset
-
-**Included Documents**:
-- "Attention Is All You Need" (Transformer paper)
-- "BERT: Pre-training of Deep Bidirectional Transformers"
-
-**Why These**:
-- Rich technical content
-- Well-structured PDFs
-- Interesting for demos
-- Publicly available
-
-**Add Your Own**:
+**Local:**
 ```bash
-# Just drop files into data/documents/
-cp your-document.pdf data/documents/
-python scripts/init_index.py
+tail -f logs/api.log           # API logs
+tail -f logs/streamlit.log     # UI logs
 ```
 
-**Supported Formats**:
-- PDF (.pdf)
-- Text (.txt)
-- Word (.docx)
+**Log levels:** DEBUG, INFO, WARNING, ERROR (configurable in .env)
 
-## What I'd Do Differently With More Time
+### Redis Monitoring
 
-### Short Term (1-2 weeks)
+**Check cache stats:**
+```bash
+docker-compose exec redis redis-cli info stats
+docker-compose exec redis redis-cli info memory
+docker-compose exec redis redis-cli dbsize
+```
 
-1. **Hybrid Search**: Combine semantic + keyword search (BM25)
-2. **Re-ranking**: Add cross-encoder for better relevance
-3. **Query Analysis**: Parse user intent before retrieval
-4. **Caching**: Redis cache for frequent queries
-5. **Evaluation**: Build evaluation dataset
+**View cache keys:**
+```bash
+docker-compose exec redis redis-cli keys "rag:cache:*"
+```
 
-### Medium Term (1-2 months)
+**Flush cache:**
+```bash
+docker-compose exec redis redis-cli flushall
+```
 
-1. **Multi-modal Support**: Handle images, tables, charts
-2. **Conversation Memory**: Multi-turn conversations
-3. **Advanced Chunking**: Semantic chunking
-4. **User Feedback Loop**: Thumbs up/down on answers
-5. **A/B Testing**: Compare prompt strategies
+For more details, see [docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)
 
-### Long Term (3+ months)
+---
 
-1. **Fine-tuned Embeddings**: Domain-specific embeddings
-2. **Agent Framework**: Use LangGraph for complex workflows
-3. **Knowledge Graph**: Build entity relationships
-4. **Active Learning**: Auto-identify knowledge gaps
-5. **Multi-tenancy**: Support multiple document collections
+## RAG Design Decisions
+
+### Document Chunking
+- **Strategy**: RecursiveCharacterTextSplitter
+- **Chunk Size**: 512 characters
+- **Overlap**: 50 characters (10%)
+- **Separators**: `["\n\n", "\n", ". ", " ", ""]`
+- **Rationale**: Preserves semantic meaning while staying within embedding limits
+
+### Embedding Model
+- **Model**: `sentence-transformers/all-MiniLM-L6-v2`
+- **Dimensions**: 384
+- **Performance**: ~30ms per batch on CPU
+- **Why**: Free, local, fast, excellent quality for technical documents
+- **Alternatives**: OpenAI ada-002 (better but costs money), mpnet-base-v2 (slower, 768-dim)
+
+### LLM Selection
+- **Framework**: LangChain (unified interface)
+- **Primary**: Claude 3.5 Sonnet (best instruction following)
+- **Alternative**: Ollama (free, local)
+- **Temperature**: 0.3 (factual, grounded)
+- **Max Tokens**: 2048
+- **Why LangChain**: Provider-agnostic, easy switching, built-in features
+
+### Retrieval Approach
+- **Strategy**: Top-K with similarity threshold
+- **Top-K**: 5 documents
+- **Threshold**: 0.3 (cosine similarity)
+- **Vector DB**: FAISS IndexFlatL2 (exact search)
+- **Future**: Cross-encoder re-ranking, hybrid search (BM25 + semantic)
+
+### Prompt Engineering
+```
+System: You are a helpful AI assistant that answers questions based on provided context.
+Rules:
+1. Use ONLY the information in the context
+2. If insufficient information, say so clearly
+3. Cite specific parts of the context
+4. Be concise and accurate
+5. Never make up information
+
+Context: [Retrieved documents with sources]
+
+Question: [User query]
+
+Answer (be specific and cite sources):
+```
+
+### Guardrails
+- **Input**: Min 3 chars, sanitization
+- **Retrieval**: 0.3 similarity threshold, empty result handling
+- **Response**: Confidence scoring (high/medium/low), source attribution
+- **Safety**: Explicit no-hallucination instructions, low temperature
+
+---
+
+## Project Structure
+
+```
+conversational_ai/
+├── src/
+│   ├── api/                    # FastAPI backend
+│   │   └── main.py            # API endpoints, streaming
+│   ├── config/                # Configuration management
+│   │   └── settings.py        # Pydantic settings
+│   ├── document_processing/   # Document loaders & chunking
+│   │   ├── loaders.py         # PDF, TXT, DOCX loaders
+│   │   └── chunker.py         # Text splitting strategies
+│   ├── embeddings/            # Embedding service
+│   │   └── embedding_service.py
+│   ├── observability/         # Metrics & tracing
+│   │   ├── metrics.py         # Prometheus metrics
+│   │   └── tracing.py         # LangFuse integration
+│   ├── rag/                   # RAG pipeline & LLM
+│   │   ├── pipeline.py        # Main RAG orchestration
+│   │   └── llm_client.py      # LLM provider abstraction
+│   ├── ui/                    # Streamlit frontend
+│   │   └── streamlit_app.py   # Web interface
+│   ├── utils/                 # Helpers
+│   │   ├── logger.py          # Structured logging
+│   │   └── cache.py           # Semantic caching
+│   └── vector_store/          # FAISS implementation
+│       └── faiss_store.py     # Vector DB operations
+├── tests/
+│   ├── unit/                  # Unit tests
+│   └── integration/           # Integration tests
+│       └── test_end_to_end.py # E2E workflow tests
+├── data/
+│   ├── documents/             # Input documents
+│   └── vector_db/             # FAISS index storage
+├── docs/                      # Documentation
+│   ├── HLD.md                 # High-level design
+│   ├── LLD.md                 # Low-level design
+│   └── OBSERVABILITY_GUIDE.md # Monitoring guide
+├── scripts/
+│   ├── init_index.py          # Index documents
+│   └── run_local.sh           # Start services locally
+├── logs/                      # Application logs
+├── monitoring/
+│   └── prometheus.yml         # Prometheus config
+├── docker-compose.yml         # Service orchestration
+├── Dockerfile                 # Container image
+├── requirements.txt           # Python dependencies
+├── .env.example               # Environment template
+├── .dockerignore              # Docker build optimization
+└── README.md                  # This file
+```
+
+---
+
+## Documentation
+
+- **[README.md](README.md)** - This file (getting started, configuration, usage)
+- **[docs/HLD.md](docs/HLD.md)** - High-Level Design (architecture, components, data flows)
+- **[docs/LLD.md](docs/LLD.md)** - Low-Level Design (class diagrams, algorithms, APIs)
+- **[docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)** - Monitoring setup and metrics
+
+---
+
+## What's Next
+
+### Short Term Improvements
+- [ ] Hybrid search (BM25 + semantic)
+- [ ] Cross-encoder re-ranking
+- [ ] Query analysis and intent parsing
+- [ ] Evaluation dataset and metrics
+- [ ] Chat history and context management
+
+### Medium Term
+- [ ] Multi-modal support (images, tables, charts)
+- [ ] Multi-turn conversations with memory
+- [ ] Semantic chunking with NLP
+- [ ] User feedback collection (thumbs up/down)
+- [ ] A/B testing framework
+
+### Long Term
+- [ ] Fine-tuned domain-specific embeddings
+- [ ] LangGraph agent workflows
+- [ ] Knowledge graph integration
+- [ ] Active learning and knowledge gap detection
+- [ ] Multi-tenancy and user isolation
+
+---
 
 ## License
 
@@ -592,4 +758,6 @@ MIT License
 
 ---
 
-Built with ❤️ using Claude Code and modern AI engineering practices.
+**Built with ❤️ using Claude Code and modern AI engineering practices.**
+
+For questions, issues, or contributions, please refer to the documentation in the `docs/` directory.

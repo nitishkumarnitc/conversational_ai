@@ -133,6 +133,34 @@ def get_cache_stats() -> Dict:
         return None
 
 
+def get_indexed_files() -> List[str]:
+    """Get list of indexed files from vector store"""
+    try:
+        response = requests.get(f"{API_URL}/status", timeout=5)
+        if response.status_code == 200:
+            # For now, we'll generate sample questions based on status
+            # In future, can add endpoint to get actual file names
+            return []
+        return []
+    except Exception:
+        return []
+
+
+def generate_sample_questions(num_docs: int) -> List[str]:
+    """Generate sample questions based on indexed documents"""
+    if num_docs == 0:
+        return ["Please index documents first"]
+
+    # Default questions - can be made more dynamic based on document analysis
+    return [
+        "What is RAG and how does it work?",
+        "Explain the main concepts in the documents",
+        "What are the key technical details?",
+        "Summarize the main topics covered",
+        "What best practices are mentioned?"
+    ]
+
+
 def index_documents() -> Dict:
     """Trigger document indexing"""
     try:
@@ -235,17 +263,18 @@ def main():
                 st.metric("Cached Entries", cache_stats.get("entries", 0))
                 st.caption("Similar queries are cached for faster responses")
 
-        # Sample questions
+        # Sample questions (dynamic based on indexed docs)
         st.subheader("💡 Try These Questions")
-        sample_questions = [
-            "What is the Transformer architecture?",
-            "Explain attention mechanism",
-            "What is BERT and how does it work?",
-            "How does self-attention differ from traditional attention?"
-        ]
-        for q in sample_questions:
-            if st.button(f"❓ {q[:30]}...", key=q, use_container_width=True):
-                st.session_state.sample_question = q
+        num_docs = health.get('vector_store_size', 0)
+        sample_questions = generate_sample_questions(num_docs)
+
+        for idx, q in enumerate(sample_questions):
+            # Truncate long questions for button display
+            button_text = f"❓ {q[:40]}..." if len(q) > 40 else f"❓ {q}"
+            if st.button(button_text, key=f"sample_{idx}", use_container_width=True):
+                # Store in session state to process after re-render
+                st.session_state['pending_question'] = q
+                st.rerun()
 
         st.divider()
 
@@ -293,10 +322,10 @@ def main():
                                 f"Score: {source['similarity_score']:.2f})"
                             )
 
-    # Check for sample question
-    if "sample_question" in st.session_state:
-        prompt = st.session_state.sample_question
-        del st.session_state.sample_question
+    # Check for pending question from sample questions
+    prompt = None
+    if "pending_question" in st.session_state:
+        prompt = st.session_state.pop('pending_question')
     else:
         prompt = st.chat_input("Ask a question about your documents...")
 
@@ -312,6 +341,9 @@ def main():
         with st.chat_message("assistant"):
             if use_streaming:
                 # Streaming response
+                import time
+                start_time = time.time()
+
                 answer = ""
                 sources = []
                 confidence = "medium"
@@ -320,6 +352,7 @@ def main():
                 # Create placeholder for streaming text
                 message_placeholder = st.empty()
                 cache_indicator = st.empty()
+                metrics_placeholder = st.empty()
 
                 try:
                     for chunk in query_api_stream(prompt, include_sources, top_k):
@@ -351,17 +384,29 @@ def main():
                             message_placeholder.markdown(answer)
                             break
 
+                    # Calculate response time
+                    response_time = time.time() - start_time
+
                     # Clear cache indicator after a moment
                     if cache_hit:
                         cache_indicator.empty()
 
-                    # Display confidence
+                    # Display metrics
                     if answer and not answer.startswith("❌"):
-                        confidence_class = f"confidence-{confidence}"
-                        st.markdown(
-                            f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
-                            unsafe_allow_html=True
-                        )
+                        # Confidence and response time
+                        col1, col2 = st.columns(2)
+                        with col1:
+                            confidence_class = f"confidence-{confidence}"
+                            st.markdown(
+                                f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
+                                unsafe_allow_html=True
+                            )
+                        with col2:
+                            cache_indicator_text = " (cached)" if cache_hit else ""
+                            st.markdown(
+                                f'<p style="color: #888;">⏱️ Response time: {response_time:.2f}s{cache_indicator_text}</p>',
+                                unsafe_allow_html=True
+                            )
 
                         # Display sources
                         if sources:
@@ -390,48 +435,60 @@ def main():
                     })
             else:
                 # Non-streaming response
+                import time
+                start_time = time.time()
+
                 with st.spinner("Thinking..."):
                     result = query_api(prompt, include_sources, top_k)
 
-                    if "error" in result:
-                        error_msg = f"❌ Error: {result['error']}"
-                        st.error(error_msg)
-                        st.session_state.messages.append({
-                            "role": "assistant",
-                            "content": error_msg
-                        })
-                    else:
-                        answer = result.get("answer", "No answer generated")
-                        confidence = result.get("confidence", "unknown")
-                        sources = result.get("sources", [])
+                response_time = time.time() - start_time
 
-                        # Display answer
-                        st.markdown(answer)
+                if "error" in result:
+                    error_msg = f"❌ Error: {result['error']}"
+                    st.error(error_msg)
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": error_msg
+                    })
+                else:
+                    answer = result.get("answer", "No answer generated")
+                    confidence = result.get("confidence", "unknown")
+                    sources = result.get("sources", [])
 
-                        # Display confidence
+                    # Display answer
+                    st.markdown(answer)
+
+                    # Display confidence and response time
+                    col1, col2 = st.columns(2)
+                    with col1:
                         confidence_class = f"confidence-{confidence}"
                         st.markdown(
                             f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
                             unsafe_allow_html=True
                         )
+                    with col2:
+                        st.markdown(
+                            f'<p style="color: #888;">⏱️ Response time: {response_time:.2f}s</p>',
+                            unsafe_allow_html=True
+                        )
 
-                        # Display sources
-                        if sources:
-                            with st.expander("📄 View Sources"):
-                                for idx, source in enumerate(sources, 1):
-                                    st.markdown(
-                                        f"**Source {idx}:** {source['filename']} "
-                                        f"(Chunk {source['chunk_id']}, "
-                                        f"Score: {source['similarity_score']:.2f})"
-                                    )
+                    # Display sources
+                    if sources:
+                        with st.expander("📄 View Sources"):
+                            for idx, source in enumerate(sources, 1):
+                                st.markdown(
+                                    f"**Source {idx}:** {source['filename']} "
+                                    f"(Chunk {source['chunk_id']}, "
+                                    f"Score: {source['similarity_score']:.2f})"
+                                )
 
-                        # Save to history
-                        st.session_state.messages.append({
-                            "role": "assistant",
-                            "content": answer,
-                            "confidence": confidence,
-                            "sources": sources
-                        })
+                    # Save to history
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": answer,
+                        "confidence": confidence,
+                        "sources": sources
+                    })
 
     # Chat management buttons
     if st.session_state.messages:

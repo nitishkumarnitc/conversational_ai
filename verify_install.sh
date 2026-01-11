@@ -68,7 +68,7 @@ if [ $? -eq 0 ]; then
     echo "==================================="
     echo
     echo "Your environment is ready!"
-    echo "Start the application with: ./run_ui.sh"
+    echo "Start the application with: ./scripts/run_local.sh"
 else
     echo
     echo "❌ Tests failed - please check the errors above"
