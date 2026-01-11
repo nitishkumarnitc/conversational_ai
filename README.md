@@ -18,8 +18,11 @@ ollama pull llama3.2  # In another terminal
 cp .env.example .env
 # The .env is already configured for Ollama with llama3.2
 
-# 4. Install dependencies
-python3 -m venv .venv
+# 4. Install dependencies (Python 3.11 required)
+./setup_python311.sh  # Automated setup with Python 3.11
+
+# OR manually:
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -77,6 +80,30 @@ python scripts/init_index.py
 # 5. Run locally (starts both API and UI)
 ./scripts/run_local.sh
 ```
+
+## Requirements
+
+### Python Version
+**Python 3.11 is required** for this project. The project uses:
+- Pydantic 2.x with specific configuration patterns
+- LangChain with ollama support
+- Type hints and features available in Python 3.11+
+
+**Setup with correct Python version:**
+```bash
+# Automated (recommended)
+./setup_python311.sh
+
+# Manual
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Verify installation
+./verify_install.sh
+```
+
+**Note**: If your system default is Python 3.13 or other versions, the setup script will automatically use Python 3.11 for the virtual environment.
 
 ## Architecture Overview
 
