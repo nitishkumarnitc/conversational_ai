@@ -224,14 +224,17 @@ Answer (be specific and cite sources):"""
         """
         Assess confidence level based on retrieval metrics.
 
-        Thresholds calibrated for sentence-transformers embeddings:
-        - High: ≥0.55 avg similarity with ≥3 sources (very relevant)
-        - Medium: ≥0.45 avg similarity with ≥2 sources (relevant)
-        - Low: Below medium threshold (possibly relevant)
+        Thresholds calibrated for sentence-transformers embeddings
+        and configurable via settings.
         """
-        if avg_similarity >= 0.55 and num_docs >= 3:
+        high_threshold = settings.rag.confidence_high_threshold
+        medium_threshold = settings.rag.confidence_medium_threshold
+        min_sources_high = settings.rag.confidence_min_sources_high
+        min_sources_medium = settings.rag.confidence_min_sources_medium
+
+        if avg_similarity >= high_threshold and num_docs >= min_sources_high:
             return "high"
-        elif avg_similarity >= 0.45 and num_docs >= 2:
+        elif avg_similarity >= medium_threshold and num_docs >= min_sources_medium:
             return "medium"
         else:
             return "low"

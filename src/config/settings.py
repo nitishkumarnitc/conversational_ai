@@ -44,8 +44,13 @@ class RAGConfig(BaseModel):
     """RAG pipeline configuration"""
     chunk_size: int = Field(default=512, gt=0, description="Document chunk size in characters")
     chunk_overlap: int = Field(default=50, ge=0, description="Overlap between chunks")
+    chunk_overlap_percentage: float = Field(default=10.0, ge=0.0, le=50.0, description="Overlap as percentage of chunk size (10-20% recommended)")
     top_k: int = Field(default=5, gt=0, description="Number of documents to retrieve")
-    similarity_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    similarity_threshold: float = Field(default=0.3, ge=0.0, le=1.0, description="Minimum similarity score for retrieval")
+    confidence_high_threshold: float = Field(default=0.55, ge=0.0, le=1.0, description="Threshold for high confidence")
+    confidence_medium_threshold: float = Field(default=0.45, ge=0.0, le=1.0, description="Threshold for medium confidence")
+    confidence_min_sources_high: int = Field(default=3, ge=1, description="Minimum sources for high confidence")
+    confidence_min_sources_medium: int = Field(default=2, ge=1, description="Minimum sources for medium confidence")
     rerank: bool = Field(default=False, description="Enable re-ranking of results")
 
 
@@ -54,6 +59,12 @@ class APIConfig(BaseModel):
     host: str = Field(default="0.0.0.0")
     port: int = Field(default=8000, gt=0, lt=65536)
     reload: bool = Field(default=False)
+
+
+class UIConfig(BaseModel):
+    """UI configuration"""
+    api_url: str = Field(default="http://localhost:8000", description="Backend API URL")
+    streamlit_port: int = Field(default=8501, gt=0, lt=65536, description="Streamlit UI port")
 
 
 class ObservabilityConfig(BaseModel):
@@ -76,6 +87,7 @@ class Settings(BaseSettings):
     embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     rag: RAGConfig = Field(default_factory=RAGConfig)
     api: APIConfig = Field(default_factory=APIConfig)
+    ui: UIConfig = Field(default_factory=UIConfig)
     observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
 
     # Logging
@@ -110,15 +122,30 @@ class Settings(BaseSettings):
             self.rag.chunk_size = int(os.getenv("CHUNK_SIZE"))
         if os.getenv("CHUNK_OVERLAP"):
             self.rag.chunk_overlap = int(os.getenv("CHUNK_OVERLAP"))
+        if os.getenv("CHUNK_OVERLAP_PERCENTAGE"):
+            self.rag.chunk_overlap_percentage = float(os.getenv("CHUNK_OVERLAP_PERCENTAGE"))
         if os.getenv("TOP_K_RESULTS"):
             self.rag.top_k = int(os.getenv("TOP_K_RESULTS"))
         if os.getenv("SIMILARITY_THRESHOLD"):
             self.rag.similarity_threshold = float(os.getenv("SIMILARITY_THRESHOLD"))
+        if os.getenv("CONFIDENCE_HIGH_THRESHOLD"):
+            self.rag.confidence_high_threshold = float(os.getenv("CONFIDENCE_HIGH_THRESHOLD"))
+        if os.getenv("CONFIDENCE_MEDIUM_THRESHOLD"):
+            self.rag.confidence_medium_threshold = float(os.getenv("CONFIDENCE_MEDIUM_THRESHOLD"))
+        if os.getenv("CONFIDENCE_MIN_SOURCES_HIGH"):
+            self.rag.confidence_min_sources_high = int(os.getenv("CONFIDENCE_MIN_SOURCES_HIGH"))
+        if os.getenv("CONFIDENCE_MIN_SOURCES_MEDIUM"):
+            self.rag.confidence_min_sources_medium = int(os.getenv("CONFIDENCE_MIN_SOURCES_MEDIUM"))
 
         if os.getenv("API_HOST"):
             self.api.host = os.getenv("API_HOST")
         if os.getenv("API_PORT"):
             self.api.port = int(os.getenv("API_PORT"))
+
+        if os.getenv("API_URL"):
+            self.ui.api_url = os.getenv("API_URL")
+        if os.getenv("STREAMLIT_PORT"):
+            self.ui.streamlit_port = int(os.getenv("STREAMLIT_PORT"))
 
         if os.getenv("ENABLE_OBSERVABILITY"):
             self.observability.enabled = os.getenv("ENABLE_OBSERVABILITY").lower() == "true"

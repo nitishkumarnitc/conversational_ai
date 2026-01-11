@@ -6,9 +6,10 @@ A simple web interface for interacting with the document Q&A system.
 import streamlit as st
 import requests
 from typing import Dict, List
+from src.config.settings import settings
 
 # Configuration
-API_URL = "http://localhost:8000"
+API_URL = settings.ui.api_url
 
 # Page config
 st.set_page_config(
@@ -126,7 +127,7 @@ def main():
                 st.info(f"**Documents:** {health.get('vector_store_size', 0)} chunks")
         else:
             st.error("❌ API Not Available")
-            st.warning("Make sure the API server is running on http://localhost:8000")
+            st.warning(f"Make sure the API server is running on {API_URL}")
             st.code("uvicorn src.api.main:app --reload", language="bash")
             return
 

@@ -150,19 +150,22 @@ def test_query_validation_too_short(rag_pipeline):
 
 def test_confidence_assessment_high(rag_pipeline):
     """Test confidence assessment for high-quality retrieval"""
-    confidence = rag_pipeline._assess_confidence(avg_similarity=0.90, num_docs=5)
+    # High: ≥0.55 similarity with ≥3 sources
+    confidence = rag_pipeline._assess_confidence(avg_similarity=0.60, num_docs=5)
     assert confidence == "high"
 
 
 def test_confidence_assessment_medium(rag_pipeline):
     """Test confidence assessment for medium-quality retrieval"""
-    confidence = rag_pipeline._assess_confidence(avg_similarity=0.75, num_docs=3)
+    # Medium: ≥0.45 similarity with ≥2 sources
+    confidence = rag_pipeline._assess_confidence(avg_similarity=0.50, num_docs=2)
     assert confidence == "medium"
 
 
 def test_confidence_assessment_low(rag_pipeline):
     """Test confidence assessment for low-quality retrieval"""
-    confidence = rag_pipeline._assess_confidence(avg_similarity=0.65, num_docs=1)
+    # Low: Below medium thresholds
+    confidence = rag_pipeline._assess_confidence(avg_similarity=0.40, num_docs=1)
     assert confidence == "low"
 
 

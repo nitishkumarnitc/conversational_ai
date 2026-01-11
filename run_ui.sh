@@ -34,8 +34,8 @@ echo "=================================================="
 echo "  Starting Services"
 echo "=================================================="
 echo ""
-echo "🚀 Starting FastAPI server on http://localhost:8000"
-echo "🎨 Starting Streamlit UI on http://localhost:8501"
+echo "🚀 Starting FastAPI server on http://localhost:$API_PORT"
+echo "🎨 Starting Streamlit UI on http://localhost:$STREAMLIT_PORT"
 echo ""
 echo "Press Ctrl+C to stop both services"
 echo ""
@@ -50,24 +50,30 @@ cleanup() {
 
 trap cleanup INT TERM
 
+# Load configuration from .env
+source .env 2>/dev/null || true
+API_HOST=${API_HOST:-0.0.0.0}
+API_PORT=${API_PORT:-8000}
+STREAMLIT_PORT=${STREAMLIT_PORT:-8501}
+
 # Start API server in background
-uvicorn src.api.main:app --host 0.0.0.0 --port 8000 &
+uvicorn src.api.main:app --host $API_HOST --port $API_PORT &
 API_PID=$!
 
 # Wait a bit for API to start
 sleep 3
 
 # Start Streamlit UI in background
-streamlit run src/ui/streamlit_app.py --server.port 8501 --server.address 0.0.0.0 &
+streamlit run src/ui/streamlit_app.py --server.port $STREAMLIT_PORT --server.address 0.0.0.0 &
 UI_PID=$!
 
 echo "=================================================="
 echo "  Services Running!"
 echo "=================================================="
 echo ""
-echo "📡 API:          http://localhost:8000"
-echo "📖 API Docs:     http://localhost:8000/docs"
-echo "🎨 Streamlit UI: http://localhost:8501"
+echo "📡 API:          http://localhost:$API_PORT"
+echo "📖 API Docs:     http://localhost:$API_PORT/docs"
+echo "🎨 Streamlit UI: http://localhost:$STREAMLIT_PORT"
 echo ""
 echo "=================================================="
 
