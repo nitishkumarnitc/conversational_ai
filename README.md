@@ -5,14 +5,12 @@ A production-ready conversational AI system that answers questions about documen
 ## Table of Contents
 
 - [Quick Start](#quick-start)
-  - [Option 1: Docker (Recommended)](#option-1-docker-recommended)
-  - [Option 2: Local Development](#option-2-local-development)
 - [Requirements](#requirements)
 - [Architecture](#architecture)
 - [Configuration](#configuration)
 - [Running the Application](#running-the-application)
   - [Docker Deployment](#docker-deployment)
-  - [Local Development](#local-development-1)
+  - [Running Tests](#running-tests)
   - [Using Ollama (Free Local LLM)](#using-ollama-free-local-llm)
 - [Testing](#testing)
 - [Observability & Monitoring](#observability--monitoring)
@@ -25,7 +23,7 @@ A production-ready conversational AI system that answers questions about documen
 
 ## Quick Start
 
-### Option 1: Docker (Recommended)
+**Everything runs via Docker - no manual Python setup needed!**
 
 ```bash
 # 1. Clone and navigate
@@ -48,33 +46,7 @@ docker-compose exec api python scripts/init_index.py
 # - Prometheus: http://localhost:9090
 ```
 
-### Option 2: Local Development
-
-```bash
-# 1. Install Python 3.11
-./setup_python311.sh  # Automated setup
-# OR
-python3.11 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# 2. Configure environment
-cp .env.example .env
-# Edit .env with your LLM provider settings
-
-# 3. Index documents
-python scripts/init_index.py
-
-# 4. Test the system
-python -m pytest tests/
-
-# 5. Run services
-# Terminal 1: API
-uvicorn src.api.main:app --reload
-
-# Terminal 2: UI
-streamlit run src/ui/streamlit_app.py
-```
+**That's it!** All dependencies, Python environment, and services are containerized.
 
 ---
 
@@ -82,12 +54,11 @@ streamlit run src/ui/streamlit_app.py
 
 ### System Requirements
 - **Docker**: 20.10+ with Docker Compose 2.0+
-- **OR Python**: 3.11+ (Python 3.11 specifically required for local development)
 - **RAM**: Minimum 4GB available
 - **Disk**: 10GB for images and volumes
 
-### Python Dependencies
-All dependencies in `requirements.txt`:
+### Included Dependencies
+All dependencies are containerized in Docker images:
 - FastAPI + Uvicorn (API server)
 - Streamlit (Web UI)
 - LangChain (LLM framework)
@@ -96,6 +67,7 @@ All dependencies in `requirements.txt`:
 - Redis (Caching)
 - Prometheus Client (Metrics)
 - Pydantic V2 (Configuration)
+- Python 3.11 (runtime)
 
 ---
 
@@ -274,61 +246,21 @@ services:
           memory: 4G
 ```
 
-### Local Development
+### Running Tests
 
-**Prerequisites:**
+**All tests run inside containers:**
 ```bash
-# Install Python 3.11
-./setup_python311.sh
-
-# Verify
-python --version  # Should show Python 3.11.x
-./verify_install.sh
-```
-
-**Setup:**
-```bash
-# Activate virtual environment
-source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure
-cp .env.example .env
-# Edit .env with your settings
-```
-
-**Run services:**
-```bash
-# Terminal 1: Start API
-uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
-
-# Terminal 2: Start UI
-streamlit run src/ui/streamlit_app.py
-
-# OR use the convenience script
-./scripts/run_local.sh
-```
-
-**Index documents:**
-```bash
-python scripts/init_index.py
-```
-
-**Run tests:**
-```bash
-# All tests
-pytest
+# Run all tests
+docker-compose exec api pytest
 
 # With coverage
-pytest --cov=src tests/
+docker-compose exec api pytest --cov=src tests/
 
-# Integration tests only
-pytest tests/integration/
+# Integration tests
+docker-compose exec api pytest tests/integration/
 
 # Specific test file
-pytest tests/unit/test_pipeline.py
+docker-compose exec api pytest tests/unit/test_pipeline.py
 ```
 
 ### Using Ollama (Free Local LLM)
@@ -703,8 +635,7 @@ conversational_ai/
 │   ├── LLD.md                 # Low-level design
 │   └── OBSERVABILITY_GUIDE.md # Monitoring guide
 ├── scripts/
-│   ├── init_index.py          # Index documents
-│   └── run_local.sh           # Start services locally
+│   └── init_index.py          # Index documents (run via Docker)
 ├── logs/                      # Application logs
 ├── monitoring/
 │   └── prometheus.yml         # Prometheus config
