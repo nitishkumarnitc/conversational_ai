@@ -38,10 +38,12 @@ langchain-anthropic>=0.3.0  # For Claude/Anthropic models
 langchain-openai>=0.2.0     # For OpenAI/GPT models
 langchain-ollama>=1.0.0     # For Ollama local models
 # =========================
-# Embeddings / Vector
+# Embeddings / Vector / Retrieval
 # =========================
 sentence-transformers>=3.0,<3.2
 faiss-cpu>=1.8,<1.9
+rank-bm25>=0.2.2,<0.3  # BM25 for hybrid search
+# Note: sentence-transformers includes cross-encoder support
 
 # =========================
 # Document Processing
@@ -75,12 +77,16 @@ loguru>=0.7,<0.8
 cryptography>=42
 
 # =========================
-# Testing
+# Testing & Evaluation
 # =========================
 pytest>=8.2,<8.4
+ragas>=0.1.0,<0.2  # RAG evaluation framework
+datasets>=2.14,<3.0  # For evaluation datasets
 
 
-#Observability
+# =========================
+# Observability
+# =========================
 langfuse>=2.35,<3.0
 opentelemetry-api>=1.24,<2.0
 opentelemetry-sdk>=1.24,<2.0
