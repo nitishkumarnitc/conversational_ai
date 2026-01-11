@@ -41,13 +41,22 @@ docker-compose exec api python scripts/init_index.py
 
 # 5. Access the application
 # - Web UI: http://localhost:8501
+# - Metrics Dashboard: http://localhost:8501/metrics (see real-time performance)
 # - API Docs: http://localhost:8000/docs
-# - Metrics: http://localhost:8000/metrics
+# - Raw Metrics: http://localhost:8000/metrics
 # - Prometheus: http://localhost:9090
 # - Langfuse (Observability): http://localhost:3000
 ```
 
 **That's it!** All dependencies, Python environment, and services are containerized.
+
+**📊 View Real-Time Metrics:**
+Access the beautiful metrics dashboard at http://localhost:8501/metrics to see:
+- Query performance and latency
+- Cache hit rates
+- Token usage and costs
+- Retrieval quality scores
+- Error rates and system health
 
 **Optional: Enable LLM Tracing**
 To track LLM calls, token usage, and costs with Langfuse:
