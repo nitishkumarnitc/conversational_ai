@@ -119,19 +119,35 @@ def main():
         health = check_api_health()
         if health:
             st.success("✅ API Connected")
-            st.info(f"**Model:** {health.get('llm_model', 'Unknown')}")
-            st.info(f"**Documents:** {health.get('vector_store_size', 0)}")
+            with st.expander("System Info", expanded=True):
+                st.info(f"**Provider:** {health.get('llm_model', 'Unknown').split('/')[0]}")
+                st.info(f"**Model:** {health.get('llm_model', 'Unknown')}")
+                st.info(f"**Embedding:** {health.get('embedding_model', 'Unknown')}")
+                st.info(f"**Documents:** {health.get('vector_store_size', 0)} chunks")
         else:
             st.error("❌ API Not Available")
             st.warning("Make sure the API server is running on http://localhost:8000")
+            st.code("uvicorn src.api.main:app --reload", language="bash")
             return
 
         st.divider()
 
         # Query settings
-        st.subheader("Query Settings")
+        st.subheader("🎛️ Query Settings")
         top_k = st.slider("Number of results", min_value=1, max_value=10, value=5)
         include_sources = st.checkbox("Include sources", value=True)
+
+        # Sample questions
+        st.subheader("💡 Try These Questions")
+        sample_questions = [
+            "What is the Transformer architecture?",
+            "Explain attention mechanism",
+            "What is BERT and how does it work?",
+            "How does self-attention differ from traditional attention?"
+        ]
+        for q in sample_questions:
+            if st.button(f"❓ {q[:30]}...", key=q, use_container_width=True):
+                st.session_state.sample_question = q
 
         st.divider()
 
@@ -179,8 +195,15 @@ def main():
                                 f"Score: {source['similarity_score']:.2f})"
                             )
 
-    # Chat input
-    if prompt := st.chat_input("Ask a question about your documents..."):
+    # Check for sample question
+    if "sample_question" in st.session_state:
+        prompt = st.session_state.sample_question
+        del st.session_state.sample_question
+    else:
+        prompt = st.chat_input("Ask a question about your documents...")
+
+    # Process question
+    if prompt:
         # Add user message
         st.session_state.messages.append({"role": "user", "content": prompt})
 
@@ -232,11 +255,26 @@ def main():
                         "sources": sources
                     })
 
-    # Clear chat button
+    # Chat management buttons
     if st.session_state.messages:
-        if st.button("🗑️ Clear Chat"):
-            st.session_state.messages = []
-            st.rerun()
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("🗑️ Clear Chat", use_container_width=True):
+                st.session_state.messages = []
+                st.rerun()
+        with col2:
+            if st.button("💾 Export Chat", use_container_width=True):
+                chat_text = "\n\n".join([
+                    f"**{msg['role'].upper()}:** {msg['content']}"
+                    for msg in st.session_state.messages
+                ])
+                st.download_button(
+                    "Download as Text",
+                    chat_text,
+                    file_name="chat_history.txt",
+                    mime="text/plain",
+                    use_container_width=True
+                )
 
 
 if __name__ == "__main__":
