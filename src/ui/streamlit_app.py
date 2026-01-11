@@ -14,13 +14,19 @@ sys.path.insert(0, str(project_root))
 import streamlit as st
 import requests
 import json
+import os
 from typing import Dict, List, Generator
-from src.config.settings import settings
 
-# Configuration
-API_URL = settings.ui.api_url
-ENABLE_STREAMING = settings.ui.enable_streaming
-AVAILABLE_MODELS = settings.ui.available_models
+# Configuration - use environment variables directly for Docker compatibility
+API_URL = os.getenv("API_URL", "http://localhost:8000")
+ENABLE_STREAMING = os.getenv("ENABLE_STREAMING", "true").lower() == "true"
+
+# Available models per provider
+AVAILABLE_MODELS = {
+    "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"],
+    "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+    "ollama": ["llama3.2", "llama3.1", "phi3", "mistral", "qwen2.5"]
+}
 
 # Page config
 st.set_page_config(

@@ -4,6 +4,7 @@ Metrics Dashboard - Real-time monitoring of RAG system performance
 import streamlit as st
 import requests
 import time
+import os
 from datetime import datetime
 import pandas as pd
 import plotly.graph_objects as go
@@ -11,8 +12,8 @@ import plotly.express as px
 from typing import Dict, List, Any
 import json
 
-# Configuration
-API_URL = "http://localhost:8000"
+# Configuration - use environment variable for Docker compatibility
+API_URL = os.getenv("API_URL", "http://localhost:8000")
 
 st.set_page_config(
     page_title="RAG Metrics Dashboard",
@@ -160,10 +161,10 @@ st.markdown("Real-time monitoring and performance analytics")
 
 # Sidebar controls
 st.sidebar.header("⚙️ Controls")
-auto_refresh = st.sidebar.checkbox("Auto-refresh", value=True)
+auto_refresh = st.sidebar.checkbox("Auto-refresh", value=False)
 refresh_interval = st.sidebar.slider("Refresh interval (seconds)", 5, 60, 10)
 
-if st.sidebar.button("🔄 Refresh Now") or auto_refresh:
+if st.sidebar.button("🔄 Refresh Now"):
     st.rerun()
 
 # Fetch data
