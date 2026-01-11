@@ -221,10 +221,17 @@ Answer (be specific and cite sources):"""
         return sources
 
     def _assess_confidence(self, avg_similarity: float, num_docs: int) -> str:
-        """Assess confidence level based on retrieval metrics"""
-        if avg_similarity >= 0.85 and num_docs >= 3:
+        """
+        Assess confidence level based on retrieval metrics.
+
+        Thresholds calibrated for sentence-transformers embeddings:
+        - High: ≥0.55 avg similarity with ≥3 sources (very relevant)
+        - Medium: ≥0.45 avg similarity with ≥2 sources (relevant)
+        - Low: Below medium threshold (possibly relevant)
+        """
+        if avg_similarity >= 0.55 and num_docs >= 3:
             return "high"
-        elif avg_similarity >= 0.7 and num_docs >= 2:
+        elif avg_similarity >= 0.45 and num_docs >= 2:
             return "medium"
         else:
             return "low"
