@@ -141,6 +141,8 @@ python scripts/init_index.py
 
 ### LLM Selection
 
+**Framework**: LangChain (unified interface for all providers)
+
 **Primary Model**: Claude 3.5 Sonnet (`claude-3-5-sonnet-20241022`)
 
 **Alternative**: Ollama (Open Source) - **Recommended for Testing**
@@ -149,6 +151,13 @@ python scripts/init_index.py
 - **Temperature**: 0.3 (factual, grounded responses)
 - **Max Tokens**: 2048
 - **Context Window**: 200k tokens (Claude), varies by model (Ollama)
+
+**Why LangChain**:
+- ✅ **Unified Interface**: Same code works with all providers
+- ✅ **Easy Switching**: Change provider in .env, no code changes
+- ✅ **Built-in Features**: Retry logic, error handling, prompt templates
+- ✅ **Ecosystem**: Access to chains, agents, tools
+- ✅ **Future-proof**: Easy to add new providers
 
 **Why Claude**:
 - ✅ **Instruction Following**: Superior at staying grounded in provided context
@@ -164,9 +173,9 @@ python scripts/init_index.py
 - ✅ **Fast Setup**: Models like llama3.2, phi3, mistral
 - ✅ **Configurable**: Easy to switch between models
 
-**Supported Providers**:
+**Supported Providers** (via LangChain):
 - `anthropic`: Claude 3.5 Sonnet, Claude Opus
-- `openai`: GPT-4, GPT-3.5-turbo
+- `openai`: GPT-4, GPT-3.5-turbo, GPT-4o
 - `ollama`: llama3.2, phi3, mistral, qwen2.5 (local, free)
 
 **Temperature Choice**:
