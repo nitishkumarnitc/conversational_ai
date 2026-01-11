@@ -135,3 +135,32 @@ class LLMClient:
 
         logger.info(f"Generated response (length: {len(response.content)})")
         return response.content
+
+    def generate_stream(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        **kwargs
+    ):
+        """
+        Generate a streaming response using LangChain's streaming interface.
+
+        Args:
+            prompt: User prompt
+            system_prompt: Optional system prompt
+            **kwargs: Additional arguments (passed to LangChain)
+
+        Yields:
+            Chunks of generated text
+        """
+        # Build messages
+        messages = []
+        if system_prompt:
+            messages.append(SystemMessage(content=system_prompt))
+        messages.append(HumanMessage(content=prompt))
+
+        # Use LangChain's stream() method
+        logger.info("Starting streaming response generation")
+        for chunk in self.llm.stream(messages, **kwargs):
+            if hasattr(chunk, 'content') and chunk.content:
+                yield chunk.content

@@ -3,14 +3,22 @@ FastAPI application for RAG chatbot.
 
 Endpoints:
 - POST /query: Ask questions about documents
+- POST /query/stream: Ask questions with streaming response
 - GET /health: Health check and system status
 - POST /index: Trigger document indexing
 - GET /status: Get indexing status
+- GET /cache/stats: Get cache statistics
+- POST /cache/clear: Clear cache
+- GET /metrics: Prometheus metrics
 """
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI, HTTPException, status, Response
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from pathlib import Path
+import json
+import hashlib
+import time
 
 from src.api.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
 from src.embeddings.embedding_service import EmbeddingService
@@ -19,6 +27,9 @@ from src.rag.llm_client import LLMClient
 from src.rag.pipeline import RAGPipeline
 from src.document_processing.loader import DocumentLoader
 from src.document_processing.chunker import DocumentChunker
+from src.cache.semantic_cache import SemanticCache
+from src.observability.metrics import metrics
+from src.observability.langfuse_tracer import tracer
 from src.utils.logger import get_logger
 from src.config.settings import settings, DOCUMENTS_DIR
 
@@ -29,12 +40,13 @@ embedding_service: EmbeddingService = None
 vector_store: FAISSVectorStore = None
 llm_client: LLMClient = None
 rag_pipeline: RAGPipeline = None
+cache: SemanticCache = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize services on startup"""
-    global embedding_service, vector_store, llm_client, rag_pipeline
+    global embedding_service, vector_store, llm_client, rag_pipeline, cache
 
     logger.info("Starting application...")
 
@@ -58,6 +70,9 @@ async def lifespan(app: FastAPI):
             top_k=settings.rag.top_k,
             similarity_threshold=settings.rag.similarity_threshold
         )
+
+        # Initialize semantic cache
+        cache = SemanticCache(embedding_service=embedding_service)
 
         logger.info("Application started successfully")
 
@@ -132,21 +147,30 @@ async def query(request: QueryRequest):
             detail="No documents indexed. Please index documents first."
         )
 
+    start_time = time.time()
     try:
         # Override top_k if provided
         if request.top_k:
             rag_pipeline.top_k = request.top_k
 
-        # Process query
-        result = rag_pipeline.query(
-            query=request.question,
-            include_sources=request.include_sources
-        )
+        # Process query with observability
+        with metrics.time_operation("query_total"):
+            result = rag_pipeline.query(
+                query=request.question,
+                include_sources=request.include_sources
+            )
+
+        # Track metrics
+        duration = time.time() - start_time
+        metrics.track_query(status="success", cache_hit=False)
+        metrics.track_query_duration("query", duration)
 
         return QueryResponse(**result)
 
     except Exception as e:
         logger.error(f"Error processing query: {e}")
+        metrics.track_error(type(e).__name__, "query")
+        metrics.track_query(status="error", cache_hit=False)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing query: {str(e)}"
@@ -245,6 +269,206 @@ async def get_status():
         num_chunks=vector_store.size,
         embedding_dimension=embedding_service.dimension
     )
+
+
+@app.post("/query/stream", tags=["Query"])
+async def query_stream(request: QueryRequest):
+    """
+    Query documents and get streaming response.
+
+    Checks cache first for semantic similarity match. If found, returns
+    cached response as stream for fast initial response. Otherwise,
+    generates new response with streaming and caches for future queries.
+    """
+    if not rag_pipeline:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="RAG pipeline not initialized"
+        )
+
+    if vector_store.size == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No documents indexed. Please index documents first."
+        )
+
+    query_start_time = time.time()
+    try:
+        # Generate context hash for cache key
+        context_hash = hashlib.md5(request.question.encode()).hexdigest()
+
+        # Check cache first
+        cache_lookup_start = time.time()
+        cached_response = cache.get(request.question, context_hash)
+        cache_lookup_time = time.time() - cache_lookup_start
+
+        if cached_response:
+            # Track cache hit metrics
+            metrics.track_cache("get", "hit")
+            metrics.track_query(status="success", cache_hit=True)
+            metrics.track_query_duration("cache_hit", cache_lookup_time)
+
+            # Return cached response as stream (fast first response!)
+            async def cached_stream():
+                yield json.dumps({"type": "cache_hit", "data": True}) + "\n"
+                # Stream the cached answer character by character
+                for char in cached_response["answer"]:
+                    yield json.dumps({"type": "content", "data": char}) + "\n"
+                yield json.dumps({"type": "sources", "data": cached_response.get("sources", [])}) + "\n"
+                yield json.dumps({"type": "confidence", "data": cached_response.get("confidence", "medium")}) + "\n"
+                yield json.dumps({"type": "done"}) + "\n"
+
+            return StreamingResponse(cached_stream(), media_type="application/x-ndjson")
+
+        # Cache miss
+        metrics.track_cache("get", "miss")
+
+        # Generate new response with streaming
+        async def generate_stream():
+            retrieval_start = time.time()
+            try:
+                yield json.dumps({"type": "cache_hit", "data": False}) + "\n"
+
+                # Check if query is a greeting
+                if rag_pipeline._is_greeting(request.question):
+                    greeting_response = rag_pipeline._get_greeting_response()
+                    # Stream the greeting response
+                    for char in greeting_response["answer"]:
+                        yield json.dumps({"type": "content", "data": char}) + "\n"
+                    yield json.dumps({"type": "sources", "data": []}) + "\n"
+                    yield json.dumps({"type": "confidence", "data": "high"}) + "\n"
+                    yield json.dumps({"type": "done"}) + "\n"
+                    metrics.track_query(status="success", cache_hit=False)
+                    return
+
+                # Retrieve documents
+                retrieved_docs = rag_pipeline.retrieve(request.question)
+                retrieval_time = time.time() - retrieval_start
+
+                if not retrieved_docs:
+                    # Provide a helpful message instead of just an error
+                    helpful_msg = """I couldn't find relevant information in the indexed documents to answer your question.
+
+**This could mean:**
+- The topic isn't covered in the current document collection
+- Try rephrasing your question with different keywords
+- The question might be too specific or too general
+
+**What you can do:**
+- Ask about topics related to the indexed documents
+- Try a broader or more specific question
+- Check what documents are available in the knowledge base
+
+Type 'help' or 'hi' to see what I can do!"""
+
+                    for char in helpful_msg:
+                        yield json.dumps({"type": "content", "data": char}) + "\n"
+                    yield json.dumps({"type": "sources", "data": []}) + "\n"
+                    yield json.dumps({"type": "confidence", "data": "low"}) + "\n"
+                    yield json.dumps({"type": "done"}) + "\n"
+                    metrics.track_query(status="success", cache_hit=False)
+                    return
+
+                # Track retrieval metrics
+                avg_sim = sum(d["similarity_score"] for d in retrieved_docs) / len(retrieved_docs)
+                metrics.track_retrieval(len(retrieved_docs), avg_sim)
+                metrics.track_query_duration("retrieval", retrieval_time)
+
+                # Build context and prompt
+                context = rag_pipeline._build_context(retrieved_docs)
+                prompt = rag_pipeline._build_prompt(request.question, context)
+
+                # Stream response from LLM
+                llm_start = time.time()
+                full_answer = ""
+                for chunk in rag_pipeline.llm_client.generate_stream(
+                    prompt=prompt,
+                    system_prompt=rag_pipeline.SYSTEM_PROMPT
+                ):
+                    full_answer += chunk
+                    yield json.dumps({"type": "content", "data": chunk}) + "\n"
+
+                llm_time = time.time() - llm_start
+
+                # Track LLM metrics
+                metrics.track_llm(
+                    model=settings.llm.model,
+                    duration=llm_time,
+                    completion_tokens=len(full_answer.split())  # Rough estimate
+                )
+
+                # Send metadata
+                sources = rag_pipeline._extract_sources(retrieved_docs) if request.include_sources else []
+                confidence = rag_pipeline._assess_confidence(avg_sim, len(retrieved_docs))
+
+                yield json.dumps({"type": "sources", "data": sources}) + "\n"
+                yield json.dumps({"type": "confidence", "data": confidence}) + "\n"
+                yield json.dumps({"type": "done"}) + "\n"
+
+                # Cache the response for future similar queries
+                cache_data = {
+                    "answer": full_answer,
+                    "sources": sources,
+                    "confidence": confidence,
+                    "num_sources": len(sources)
+                }
+                cache.set(request.question, context_hash, cache_data)
+                metrics.track_cache("set", "success")
+
+                # Track overall query success
+                total_time = time.time() - query_start_time
+                metrics.track_query(status="success", cache_hit=False)
+                metrics.track_query_duration("stream_query_total", total_time)
+
+            except Exception as e:
+                logger.error(f"Error in streaming generation: {str(e)}")
+                metrics.track_error(type(e).__name__, "stream_generation")
+                metrics.track_query(status="error", cache_hit=False)
+                yield json.dumps({"type": "error", "data": str(e)}) + "\n"
+
+        return StreamingResponse(generate_stream(), media_type="application/x-ndjson")
+
+    except Exception as e:
+        logger.error(f"Error in streaming query: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error processing query: {str(e)}")
+
+
+@app.get("/cache/stats", tags=["Cache"])
+def get_cache_stats():
+    """Get cache statistics"""
+    if not cache:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cache not initialized"
+        )
+    return cache.get_stats()
+
+
+@app.post("/cache/clear", tags=["Cache"])
+def clear_cache():
+    """Clear all cache entries"""
+    if not cache:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cache not initialized"
+        )
+    cache.clear()
+    return {"message": "Cache cleared successfully"}
+
+
+@app.get("/metrics", tags=["Monitoring"])
+def get_prometheus_metrics():
+    """Get Prometheus metrics"""
+    # Update system metrics
+    if vector_store:
+        metrics.update_vector_store_size(vector_store.size)
+
+    if cache:
+        cache_stats = cache.get_stats()
+        if cache_stats.get("enabled"):
+            metrics.update_cache_size(cache_stats.get("entries", 0))
+
+    return Response(content=metrics.get_metrics(), media_type="text/plain")
 
 
 if __name__ == "__main__":

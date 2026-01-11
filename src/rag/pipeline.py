@@ -110,10 +110,22 @@ Format your responses professionally and clearly."""
         """
         if not retrieved_docs:
             return {
-                "answer": "I couldn't find relevant information in the documents to answer your question. "
-                          "Please try rephrasing your question or ask about a different topic.",
+                "answer": """I couldn't find relevant information in the indexed documents to answer your question.
+
+**This could mean:**
+- The topic isn't covered in the current document collection
+- Try rephrasing your question with different keywords
+- The question might be too specific or too general
+
+**What you can do:**
+- Ask about topics related to the indexed documents
+- Try a broader or more specific question
+- Check what documents are available in the knowledge base
+
+Type 'help' or 'hi' to see what I can do!""",
                 "sources": [],
-                "confidence": "low"
+                "confidence": "low",
+                "num_sources": 0
             }
 
         # Build context from retrieved documents
@@ -162,12 +174,18 @@ Format your responses professionally and clearly."""
         """
         logger.info(f"Processing query: '{query[:100]}...'")
 
+        # Check if query is a greeting or general conversation first
+        if self._is_greeting(query):
+            logger.info("Detected greeting query, returning introduction")
+            return self._get_greeting_response()
+
         # Guardrail: Check query validity
         if not self._is_valid_query(query):
             return {
                 "answer": "Please provide a more specific question. Your query appears to be too short or unclear.",
                 "sources": [],
-                "confidence": "low"
+                "confidence": "low",
+                "num_sources": 0
             }
 
         # Retrieve relevant documents
@@ -246,3 +264,54 @@ Answer (be specific and cite sources):"""
         if len(query.strip()) < 3:
             return False
         return True
+
+    def _is_greeting(self, query: str) -> bool:
+        """Detect if query is a greeting or general conversation"""
+        greetings = [
+            'hi', 'hello', 'hey', 'greetings', 'good morning', 'good afternoon',
+            'good evening', 'what can you do', 'who are you', 'what are you',
+            'help', 'how do you work', 'what is this', 'introduce yourself'
+        ]
+        query_lower = query.lower().strip()
+
+        # Check for exact matches or if query starts with greeting
+        return any(query_lower == g or query_lower.startswith(g) for g in greetings)
+
+    def _get_greeting_response(self) -> Dict:
+        """Generate a friendly greeting response with system capabilities"""
+        num_documents = self.vector_store.size if hasattr(self.vector_store, 'size') else 0
+
+        greeting_text = f"""Hello! 👋 I'm your AI Document Assistant powered by RAG (Retrieval-Augmented Generation).
+
+**What I can do:**
+- 📚 Answer questions based on {num_documents} indexed document chunks
+- 🔍 Search through your documents to find relevant information
+- 💡 Provide context-aware answers with source citations
+- ⚡ Use semantic caching for faster repeated queries
+- 📊 Assess confidence levels based on retrieval quality
+
+**How to use me:**
+1. Ask me questions about the documents in the knowledge base
+2. I'll search for relevant information and provide accurate answers
+3. I'll show you the sources I used (with similarity scores)
+4. If I can't find relevant information, I'll let you know
+
+**Example questions you can ask:**
+- "What is retrieval-augmented generation?"
+- "Explain how transformers work"
+- "What are the best practices for Python development?"
+- "Compare different AI models"
+
+**Tips for best results:**
+- Be specific in your questions
+- Ask one question at a time
+- Rephrase if you don't get the answer you're looking for
+
+Try asking me something about the documents! 🚀"""
+
+        return {
+            "answer": greeting_text,
+            "sources": [],
+            "confidence": "high",
+            "num_sources": 0
+        }

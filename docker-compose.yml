@@ -1,4 +1,20 @@
 services:
+  redis:
+    image: redis:8-alpine
+    container_name: rag-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - rag-network
+
   api:
     build: .
     container_name: rag-api
@@ -9,10 +25,17 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - API_HOST=0.0.0.0
       - API_PORT=8000
+      - REDIS_URL=redis://redis:6379
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
+      - LANGFUSE_HOST=${LANGFUSE_HOST:-https://cloud.langfuse.com}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
     command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      redis:
+        condition: service_healthy
     networks:
       - rag-network
 
@@ -29,6 +52,20 @@ services:
     networks:
       - rag-network
 
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: rag-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    networks:
+      - rag-network
+
 networks:
   rag-network:
     driver: bridge
@@ -36,3 +73,5 @@ networks:
 volumes:
   data:
   logs:
+  redis_data:
+  prometheus_data:

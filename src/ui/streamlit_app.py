@@ -2,6 +2,7 @@
 Streamlit UI for RAG Chatbot.
 
 A simple web interface for interacting with the document Q&A system.
+Supports model selection and streaming responses for faster interactions.
 """
 import sys
 from pathlib import Path
@@ -12,11 +13,14 @@ sys.path.insert(0, str(project_root))
 
 import streamlit as st
 import requests
-from typing import Dict, List
+import json
+from typing import Dict, List, Generator
 from src.config.settings import settings
 
 # Configuration
 API_URL = settings.ui.api_url
+ENABLE_STREAMING = settings.ui.enable_streaming
+AVAILABLE_MODELS = settings.ui.available_models
 
 # Page config
 st.set_page_config(
@@ -64,7 +68,7 @@ def check_api_health() -> Dict:
 
 
 def query_api(question: str, include_sources: bool = True, top_k: int = 5) -> Dict:
-    """Send query to API"""
+    """Send query to API (non-streaming)"""
     try:
         response = requests.post(
             f"{API_URL}/query",
@@ -85,6 +89,48 @@ def query_api(question: str, include_sources: bool = True, top_k: int = 5) -> Di
             }
     except Exception as e:
         return {"error": str(e)}
+
+
+def query_api_stream(question: str, include_sources: bool = True, top_k: int = 5) -> Generator:
+    """Send query to API with streaming response"""
+    try:
+        response = requests.post(
+            f"{API_URL}/query/stream",
+            json={
+                "question": question,
+                "include_sources": include_sources,
+                "top_k": top_k
+            },
+            stream=True,
+            timeout=60
+        )
+
+        if response.status_code == 200:
+            for line in response.iter_lines():
+                if line:
+                    try:
+                        data = json.loads(line.decode('utf-8'))
+                        yield data
+                    except json.JSONDecodeError:
+                        continue
+        else:
+            yield {
+                "type": "error",
+                "data": f"API error: {response.status_code}"
+            }
+    except Exception as e:
+        yield {"type": "error", "data": str(e)}
+
+
+def get_cache_stats() -> Dict:
+    """Get cache statistics"""
+    try:
+        response = requests.get(f"{API_URL}/cache/stats", timeout=5)
+        if response.status_code == 200:
+            return response.json()
+        return None
+    except Exception:
+        return None
 
 
 def index_documents() -> Dict:
@@ -127,7 +173,7 @@ def main():
         health = check_api_health()
         if health:
             st.success("✅ API Connected")
-            with st.expander("System Info", expanded=True):
+            with st.expander("System Info", expanded=False):
                 st.info(f"**Provider:** {health.get('llm_model', 'Unknown').split('/')[0]}")
                 st.info(f"**Model:** {health.get('llm_model', 'Unknown')}")
                 st.info(f"**Embedding:** {health.get('embedding_model', 'Unknown')}")
@@ -140,10 +186,54 @@ def main():
 
         st.divider()
 
+        # Model selection
+        st.subheader("🤖 Model Selection")
+
+        # Get current provider from health check
+        current_model = health.get('llm_model', 'ollama/llama3.2')
+        if '/' in current_model:
+            current_provider = current_model.split('/')[0]
+        else:
+            current_provider = "ollama"
+
+        # Provider selection
+        providers = list(AVAILABLE_MODELS.keys())
+        provider_index = providers.index(current_provider) if current_provider in providers else 0
+
+        selected_provider = st.selectbox(
+            "Provider",
+            providers,
+            index=provider_index,
+            help="Select the LLM provider. Note: Changing provider requires restarting the API with updated .env"
+        )
+
+        # Model selection for chosen provider
+        available_models_for_provider = AVAILABLE_MODELS.get(selected_provider, [])
+        selected_model = st.selectbox(
+            "Model",
+            available_models_for_provider,
+            help=f"Select the {selected_provider} model. Note: Changing model requires restarting the API with updated .env"
+        )
+
+        # Display current active model
+        st.info(f"**Active:** {current_model}")
+        if f"{selected_provider}/{selected_model}" != current_model:
+            st.warning("⚠️ Model selection different from active model. Update .env and restart API to apply.")
+
+        st.divider()
+
         # Query settings
         st.subheader("🎛️ Query Settings")
+        use_streaming = st.checkbox("Enable streaming", value=ENABLE_STREAMING, help="Stream responses for faster initial output")
         top_k = st.slider("Number of results", min_value=1, max_value=10, value=5)
         include_sources = st.checkbox("Include sources", value=True)
+
+        # Cache stats
+        cache_stats = get_cache_stats()
+        if cache_stats and cache_stats.get("enabled"):
+            with st.expander("💾 Cache Stats"):
+                st.metric("Cached Entries", cache_stats.get("entries", 0))
+                st.caption("Similar queries are cached for faster responses")
 
         # Sample questions
         st.subheader("💡 Try These Questions")
@@ -220,40 +310,68 @@ def main():
 
         # Get response
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                result = query_api(prompt, include_sources, top_k)
+            if use_streaming:
+                # Streaming response
+                answer = ""
+                sources = []
+                confidence = "medium"
+                cache_hit = False
 
-                if "error" in result:
-                    error_msg = f"❌ Error: {result['error']}"
-                    st.error(error_msg)
-                    st.session_state.messages.append({
-                        "role": "assistant",
-                        "content": error_msg
-                    })
-                else:
-                    answer = result.get("answer", "No answer generated")
-                    confidence = result.get("confidence", "unknown")
-                    sources = result.get("sources", [])
+                # Create placeholder for streaming text
+                message_placeholder = st.empty()
+                cache_indicator = st.empty()
 
-                    # Display answer
-                    st.markdown(answer)
+                try:
+                    for chunk in query_api_stream(prompt, include_sources, top_k):
+                        chunk_type = chunk.get("type")
+
+                        if chunk_type == "cache_hit":
+                            cache_hit = chunk.get("data", False)
+                            if cache_hit:
+                                cache_indicator.success("⚡ Cache hit - faster response!")
+
+                        elif chunk_type == "content":
+                            answer += chunk.get("data", "")
+                            message_placeholder.markdown(answer + "▌")
+
+                        elif chunk_type == "sources":
+                            sources = chunk.get("data", [])
+
+                        elif chunk_type == "confidence":
+                            confidence = chunk.get("data", "medium")
+
+                        elif chunk_type == "error":
+                            error_msg = f"❌ Error: {chunk.get('data', 'Unknown error')}"
+                            message_placeholder.error(error_msg)
+                            answer = error_msg
+                            break
+
+                        elif chunk_type == "done":
+                            # Final update without cursor
+                            message_placeholder.markdown(answer)
+                            break
+
+                    # Clear cache indicator after a moment
+                    if cache_hit:
+                        cache_indicator.empty()
 
                     # Display confidence
-                    confidence_class = f"confidence-{confidence}"
-                    st.markdown(
-                        f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
-                        unsafe_allow_html=True
-                    )
+                    if answer and not answer.startswith("❌"):
+                        confidence_class = f"confidence-{confidence}"
+                        st.markdown(
+                            f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
+                            unsafe_allow_html=True
+                        )
 
-                    # Display sources
-                    if sources:
-                        with st.expander("📄 View Sources"):
-                            for idx, source in enumerate(sources, 1):
-                                st.markdown(
-                                    f"**Source {idx}:** {source['filename']} "
-                                    f"(Chunk {source['chunk_id']}, "
-                                    f"Score: {source['similarity_score']:.2f})"
-                                )
+                        # Display sources
+                        if sources:
+                            with st.expander("📄 View Sources"):
+                                for idx, source in enumerate(sources, 1):
+                                    st.markdown(
+                                        f"**Source {idx}:** {source['filename']} "
+                                        f"(Chunk {source['chunk_id']}, "
+                                        f"Score: {source['similarity_score']:.2f})"
+                                    )
 
                     # Save to history
                     st.session_state.messages.append({
@@ -262,6 +380,58 @@ def main():
                         "confidence": confidence,
                         "sources": sources
                     })
+
+                except Exception as e:
+                    error_msg = f"❌ Streaming error: {str(e)}"
+                    message_placeholder.error(error_msg)
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": error_msg
+                    })
+            else:
+                # Non-streaming response
+                with st.spinner("Thinking..."):
+                    result = query_api(prompt, include_sources, top_k)
+
+                    if "error" in result:
+                        error_msg = f"❌ Error: {result['error']}"
+                        st.error(error_msg)
+                        st.session_state.messages.append({
+                            "role": "assistant",
+                            "content": error_msg
+                        })
+                    else:
+                        answer = result.get("answer", "No answer generated")
+                        confidence = result.get("confidence", "unknown")
+                        sources = result.get("sources", [])
+
+                        # Display answer
+                        st.markdown(answer)
+
+                        # Display confidence
+                        confidence_class = f"confidence-{confidence}"
+                        st.markdown(
+                            f'<p class="{confidence_class}">Confidence: {confidence.upper()}</p>',
+                            unsafe_allow_html=True
+                        )
+
+                        # Display sources
+                        if sources:
+                            with st.expander("📄 View Sources"):
+                                for idx, source in enumerate(sources, 1):
+                                    st.markdown(
+                                        f"**Source {idx}:** {source['filename']} "
+                                        f"(Chunk {source['chunk_id']}, "
+                                        f"Score: {source['similarity_score']:.2f})"
+                                    )
+
+                        # Save to history
+                        st.session_state.messages.append({
+                            "role": "assistant",
+                            "content": answer,
+                            "confidence": confidence,
+                            "sources": sources
+                        })
 
     # Chat management buttons
     if st.session_state.messages:

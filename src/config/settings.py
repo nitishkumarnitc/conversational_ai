@@ -4,7 +4,7 @@ Loads environment variables and provides centralized config management.
 """
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Dict, List
 from pydantic import BaseModel, Field, ConfigDict
 from pydantic_settings import BaseSettings
 from dotenv import load_dotenv
@@ -45,6 +45,10 @@ class RAGConfig(BaseModel):
     chunk_size: int = Field(default=512, gt=0, description="Document chunk size in characters")
     chunk_overlap: int = Field(default=50, ge=0, description="Overlap between chunks")
     chunk_overlap_percentage: float = Field(default=10.0, ge=0.0, le=50.0, description="Overlap as percentage of chunk size (10-20% recommended)")
+    use_context_aware_chunking: bool = Field(default=True, description="Use context-aware chunking with semantic boundaries")
+    min_chunk_size: int = Field(default=100, gt=0, description="Minimum chunk size for context-aware chunking")
+    extract_pdf_images: bool = Field(default=True, description="Extract images from PDFs")
+    perform_ocr: bool = Field(default=True, description="Perform OCR on extracted images")
     top_k: int = Field(default=5, gt=0, description="Number of documents to retrieve")
     similarity_threshold: float = Field(default=0.3, ge=0.0, le=1.0, description="Minimum similarity score for retrieval")
     confidence_high_threshold: float = Field(default=0.55, ge=0.0, le=1.0, description="Threshold for high confidence")
@@ -61,10 +65,27 @@ class APIConfig(BaseModel):
     reload: bool = Field(default=False)
 
 
+class CacheConfig(BaseModel):
+    """Cache configuration"""
+    enabled: bool = Field(default=True, description="Enable semantic caching")
+    redis_url: str = Field(default="redis://localhost:6379", description="Redis connection URL")
+    ttl: int = Field(default=3600, description="Cache TTL in seconds (1 hour default)")
+    similarity_threshold: float = Field(default=0.95, ge=0.0, le=1.0, description="Similarity threshold for cache hits")
+
+
 class UIConfig(BaseModel):
     """UI configuration"""
     api_url: str = Field(default="http://localhost:8000", description="Backend API URL")
     streamlit_port: int = Field(default=8501, gt=0, lt=65536, description="Streamlit UI port")
+    enable_streaming: bool = Field(default=True, description="Enable streaming responses")
+    available_models: Dict[str, List[str]] = Field(
+        default={
+            "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"],
+            "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+            "ollama": ["llama3.2", "llama3.1", "phi3", "mistral", "qwen2.5"]
+        },
+        description="Available models per provider"
+    )
 
 
 class ObservabilityConfig(BaseModel):
@@ -87,6 +108,7 @@ class Settings(BaseSettings):
     embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     rag: RAGConfig = Field(default_factory=RAGConfig)
     api: APIConfig = Field(default_factory=APIConfig)
+    cache: CacheConfig = Field(default_factory=CacheConfig)
     ui: UIConfig = Field(default_factory=UIConfig)
     observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
 
@@ -124,6 +146,14 @@ class Settings(BaseSettings):
             self.rag.chunk_overlap = int(os.getenv("CHUNK_OVERLAP"))
         if os.getenv("CHUNK_OVERLAP_PERCENTAGE"):
             self.rag.chunk_overlap_percentage = float(os.getenv("CHUNK_OVERLAP_PERCENTAGE"))
+        if os.getenv("USE_CONTEXT_AWARE_CHUNKING"):
+            self.rag.use_context_aware_chunking = os.getenv("USE_CONTEXT_AWARE_CHUNKING").lower() == "true"
+        if os.getenv("MIN_CHUNK_SIZE"):
+            self.rag.min_chunk_size = int(os.getenv("MIN_CHUNK_SIZE"))
+        if os.getenv("EXTRACT_PDF_IMAGES"):
+            self.rag.extract_pdf_images = os.getenv("EXTRACT_PDF_IMAGES").lower() == "true"
+        if os.getenv("PERFORM_OCR"):
+            self.rag.perform_ocr = os.getenv("PERFORM_OCR").lower() == "true"
         if os.getenv("TOP_K_RESULTS"):
             self.rag.top_k = int(os.getenv("TOP_K_RESULTS"))
         if os.getenv("SIMILARITY_THRESHOLD"):
@@ -142,10 +172,21 @@ class Settings(BaseSettings):
         if os.getenv("API_PORT"):
             self.api.port = int(os.getenv("API_PORT"))
 
+        if os.getenv("CACHE_ENABLED"):
+            self.cache.enabled = os.getenv("CACHE_ENABLED").lower() == "true"
+        if os.getenv("REDIS_URL"):
+            self.cache.redis_url = os.getenv("REDIS_URL")
+        if os.getenv("CACHE_TTL"):
+            self.cache.ttl = int(os.getenv("CACHE_TTL"))
+        if os.getenv("CACHE_SIMILARITY_THRESHOLD"):
+            self.cache.similarity_threshold = float(os.getenv("CACHE_SIMILARITY_THRESHOLD"))
+
         if os.getenv("API_URL"):
             self.ui.api_url = os.getenv("API_URL")
         if os.getenv("STREAMLIT_PORT"):
             self.ui.streamlit_port = int(os.getenv("STREAMLIT_PORT"))
+        if os.getenv("ENABLE_STREAMING"):
+            self.ui.enable_streaming = os.getenv("ENABLE_STREAMING").lower() == "true"
 
         if os.getenv("ENABLE_OBSERVABILITY"):
             self.observability.enabled = os.getenv("ENABLE_OBSERVABILITY").lower() == "true"
