@@ -152,18 +152,43 @@ def get_indexed_files() -> List[str]:
         return []
 
 
+def get_suggested_questions() -> List[str]:
+    """Fetch dynamically generated questions from API"""
+    try:
+        response = requests.get(f"{API_URL}/suggested-questions", timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            questions = data.get("questions", [])
+            # Filter out empty or invalid questions
+            return [q for q in questions if q and isinstance(q, str) and len(q) > 0]
+        return []
+    except Exception as e:
+        # Log error for debugging
+        import traceback
+        print(f"Error fetching questions: {e}")
+        traceback.print_exc()
+        return []
+
+
 def generate_sample_questions(num_docs: int) -> List[str]:
     """Generate sample questions based on indexed documents"""
     if num_docs == 0:
         return ["Please index documents first"]
 
-    # Default questions - can be made more dynamic based on document analysis
+    # Try to fetch dynamic questions from API
+    dynamic_questions = get_suggested_questions()
+    if dynamic_questions and len(dynamic_questions) > 0:
+        print(f"✅ Fetched {len(dynamic_questions)} dynamic questions from API")
+        return dynamic_questions
+
+    print("⚠️ No dynamic questions available, using fallback")
+    # Fallback to default questions if API call fails
     return [
-        "What is RAG and how does it work?",
-        "Explain the main concepts in the documents",
-        "What are the key technical details?",
-        "Summarize the main topics covered",
-        "What best practices are mentioned?"
+        "What is the transformer architecture?",
+        "How does attention mechanism work?",
+        "What is BERT and how does it differ from GPT?",
+        "Explain deep learning and neural networks",
+        "What are Python best practices?"
     ]
 
 
@@ -328,12 +353,17 @@ def main():
                                 f"Score: {source['similarity_score']:.2f})"
                             )
 
-    # Check for pending question from sample questions
+    # Check if there's a pending question from sample questions first
     prompt = None
     if "pending_question" in st.session_state:
         prompt = st.session_state.pop('pending_question')
-    else:
-        prompt = st.chat_input("Ask a question about your documents...")
+
+    # Always show the input box (even when processing pending question)
+    user_input = st.chat_input("Ask a question about your documents...")
+
+    # Use user input if no pending question
+    if not prompt and user_input:
+        prompt = user_input
 
     # Process question
     if prompt:
@@ -359,6 +389,9 @@ def main():
                 message_placeholder = st.empty()
                 cache_indicator = st.empty()
                 metrics_placeholder = st.empty()
+
+                # Show initial "thinking" indicator
+                message_placeholder.markdown("🤔 _Thinking..._")
 
                 try:
                     for chunk in query_api_stream(prompt, include_sources, top_k):

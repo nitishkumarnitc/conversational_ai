@@ -39,6 +39,8 @@ class HealthResponse(BaseModel):
     vector_store_size: int
     embedding_model: str
     llm_model: str
+    llm_provider: str
+    cache_enabled: bool
 
 
 class IndexStatus(BaseModel):

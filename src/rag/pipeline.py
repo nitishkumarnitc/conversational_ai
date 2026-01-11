@@ -26,6 +26,8 @@ from src.rag.llm_client import LLMClient
 from src.utils.logger import get_logger
 from src.config.settings import settings
 
+logger = get_logger(__name__)
+
 # Import advanced retrieval features
 try:
     from src.retrieval.hybrid_search import HybridRetriever
@@ -36,8 +38,6 @@ try:
 except ImportError as e:
     logger.warning(f"Advanced features not available: {e}")
     ADVANCED_FEATURES_AVAILABLE = False
-
-logger = get_logger(__name__)
 
 
 class RAGPipeline:
@@ -402,9 +402,16 @@ Type 'help' or 'hi' to see what I can do!""",
             filename = metadata.get("filename", "Unknown")
             chunk_id = metadata.get("chunk_id", "?")
 
+            # Get document content
+            document = doc.get('document')
+            if hasattr(document, 'content'):
+                content = document.content
+            else:
+                content = str(document)
+
             context_parts.append(
                 f"[Source {idx}: {filename}, Chunk {chunk_id}]\n"
-                f"{doc['document']}\n"
+                f"{content}\n"
             )
 
         return "\n".join(context_parts)

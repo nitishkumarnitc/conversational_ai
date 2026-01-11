@@ -94,6 +94,11 @@ class UIConfig(BaseModel):
     )
 
 
+class QuestionGeneratorConfig(BaseModel):
+    """Question generator configuration"""
+    max_question_length: int = Field(default=200, gt=0, description="Maximum character length for generated questions")
+
+
 class ObservabilityConfig(BaseModel):
     """Observability and monitoring configuration"""
     enabled: bool = Field(default=False)
@@ -116,6 +121,7 @@ class Settings(BaseSettings):
     api: APIConfig = Field(default_factory=APIConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
     ui: UIConfig = Field(default_factory=UIConfig)
+    question_generator: QuestionGeneratorConfig = Field(default_factory=QuestionGeneratorConfig)
     observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
 
     # Logging
@@ -203,6 +209,9 @@ class Settings(BaseSettings):
             self.ui.streamlit_port = int(os.getenv("STREAMLIT_PORT"))
         if os.getenv("ENABLE_STREAMING"):
             self.ui.enable_streaming = os.getenv("ENABLE_STREAMING").lower() == "true"
+
+        if os.getenv("MAX_QUESTION_LENGTH"):
+            self.question_generator.max_question_length = int(os.getenv("MAX_QUESTION_LENGTH"))
 
         if os.getenv("ENABLE_OBSERVABILITY"):
             self.observability.enabled = os.getenv("ENABLE_OBSERVABILITY").lower() == "true"

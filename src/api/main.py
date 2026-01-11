@@ -31,6 +31,7 @@ from src.cache.semantic_cache import SemanticCache
 from src.observability.metrics import metrics
 from src.observability.langfuse_tracer import tracer
 from src.utils.logger import get_logger
+from src.utils.question_generator import QuestionGenerator
 from src.config.settings import settings, DOCUMENTS_DIR
 
 logger = get_logger(__name__)
@@ -41,12 +42,13 @@ vector_store: FAISSVectorStore = None
 llm_client: LLMClient = None
 rag_pipeline: RAGPipeline = None
 cache: SemanticCache = None
+question_generator: QuestionGenerator = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize services on startup"""
-    global embedding_service, vector_store, llm_client, rag_pipeline, cache
+    global embedding_service, vector_store, llm_client, rag_pipeline, cache, question_generator
 
     logger.info("Starting application...")
 
@@ -77,6 +79,13 @@ async def lifespan(app: FastAPI):
 
         # Initialize semantic cache
         cache = SemanticCache(embedding_service=embedding_service)
+
+        # Initialize question generator with LLM and Redis
+        question_generator = QuestionGenerator(
+            llm_client=llm_client,
+            redis_client=cache.redis_client,
+            max_question_length=settings.question_generator.max_question_length
+        )
 
         logger.info("Application started successfully")
 
@@ -127,7 +136,9 @@ async def health_check():
         status="healthy",
         vector_store_size=vector_store.size if vector_store else 0,
         embedding_model=settings.embedding.model_name,
-        llm_model=settings.llm.model
+        llm_model=settings.llm.model,
+        llm_provider=settings.llm.provider,
+        cache_enabled=settings.cache.enabled
     )
 
 
@@ -152,29 +163,58 @@ async def query(request: QueryRequest):
         )
 
     start_time = time.time()
+    cache_hit = False
     try:
         # Override top_k if provided
         if request.top_k:
             rag_pipeline.top_k = request.top_k
 
-        # Process query with observability
-        with metrics.time_operation("query_total"):
-            result = rag_pipeline.query(
-                query=request.question,
-                include_sources=request.include_sources
-            )
+        # Check cache first (if enabled)
+        cached_response = None
+        context_hash = "default"  # Simple context hash for now
+
+        if cache and settings.cache.enabled:
+            try:
+                cached_response = cache.get(request.question, context_hash)
+                if cached_response:
+                    cache_hit = True
+                    logger.info(f"Cache hit for query: '{request.question[:50]}...'")
+            except Exception as e:
+                logger.warning(f"Cache check failed: {e}")
+
+        # If cache miss, process query
+        if not cached_response:
+            # Process query with observability
+            with metrics.time_operation("query_total"):
+                result = rag_pipeline.query(
+                    query=request.question,
+                    include_sources=request.include_sources
+                )
+
+            # Store in cache (if enabled)
+            if cache and settings.cache.enabled:
+                try:
+                    cache.set(request.question, context_hash, result)
+                except Exception as e:
+                    logger.warning(f"Cache set failed: {e}")
+        else:
+            result = cached_response
 
         # Track metrics
         duration = time.time() - start_time
-        metrics.track_query(status="success", cache_hit=False)
+        metrics.track_query(status="success", cache_hit=cache_hit)
         metrics.track_query_duration("query", duration)
+
+        # Add cache hit info to response
+        if cache_hit:
+            result['cached'] = True
 
         return QueryResponse(**result)
 
     except Exception as e:
         logger.error(f"Error processing query: {e}")
         metrics.track_error(type(e).__name__, "query")
-        metrics.track_query(status="error", cache_hit=False)
+        metrics.track_query(status="error", cache_hit=cache_hit)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing query: {str(e)}"
@@ -221,14 +261,17 @@ async def index_documents():
 
         all_chunks = []
         for doc in documents:
-            chunks_text = chunker.chunk_document(doc)
-            all_chunks.extend(chunks_text)
+            chunks_doc = chunker.chunk_document(doc)
+            all_chunks.extend(chunks_doc)
 
         logger.info(f"Created {len(all_chunks)} chunks")
 
+        # Extract text content from Document objects for embedding
+        chunk_texts = [chunk.content for chunk in all_chunks]
+
         # Generate embeddings
         embeddings = embedding_service.embed_batch(
-            texts=all_chunks,
+            texts=chunk_texts,
             show_progress=True
         )
 
@@ -242,12 +285,21 @@ async def index_documents():
         # Save index
         vector_store.save()
 
+        # Generate suggested questions from indexed documents using LLM
+        # Questions will be cached in Redis automatically
+        questions = question_generator.generate_questions_from_documents(
+            chunk_texts=chunk_texts[:100],  # Sample first 100 chunks
+            filenames=list(set(chunk.metadata.get("filename", "") for chunk in all_chunks))
+        )
+
+        logger.info(f"Generated {len(questions)} sample questions (cached in Redis)")
         logger.info("Indexing completed successfully")
 
         return {
             "status": "success",
             "num_documents": len(documents),
             "num_chunks": len(all_chunks),
+            "suggested_questions": questions,
             "message": "Documents indexed successfully"
         }
 
@@ -273,6 +325,31 @@ async def get_status():
         num_chunks=vector_store.size,
         embedding_dimension=embedding_service.dimension
     )
+
+
+@app.get("/suggested-questions", tags=["Query"])
+async def get_suggested_questions():
+    """
+    Get dynamically generated suggested questions based on indexed documents.
+
+    Questions are generated during indexing using LLM and cached in Redis.
+    Fetches from cache if available, otherwise returns default questions.
+    """
+    if not question_generator:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Question generator not initialized"
+        )
+
+    # Try to get questions from Redis cache
+    cached_questions = question_generator._get_from_cache()
+
+    if cached_questions:
+        return {"questions": cached_questions}
+    else:
+        # Return default questions if cache is empty (no indexing done yet)
+        default = question_generator._get_default_questions()
+        return {"questions": default}
 
 
 @app.post("/query/stream", tags=["Query"])

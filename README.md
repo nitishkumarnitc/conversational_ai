@@ -181,6 +181,10 @@ SIMILARITY_THRESHOLD=0.3
 CACHE_ENABLED=true
 REDIS_URL=redis://redis:6379  # Use redis://localhost:6379 for local
 CACHE_TTL=3600
+CACHE_SIMILARITY_THRESHOLD=0.90  # Semantic similarity threshold for cache hits
+
+# Question Generation Configuration
+MAX_QUESTION_LENGTH=200  # Maximum character length for suggested questions
 
 # Observability (optional)
 ENABLE_OBSERVABILITY=false
@@ -576,6 +580,57 @@ For more details, see [docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)
 
 ---
 
+### 💡 Dynamic Question Generation
+
+**What it does:**
+- Automatically generates intelligent, document-specific questions using LLM
+- Questions are based on actual indexed content (not generic templates)
+- Cached in Redis for 24 hours for fast retrieval
+- Displayed in UI sidebar as clickable suggestions
+- Character length validation ensures concise, readable questions
+
+**Expected improvement:** Improved user onboarding and discovery experience
+
+**Configuration:**
+```bash
+# In .env
+MAX_QUESTION_LENGTH=200  # Maximum character limit (default: 200)
+```
+
+**How it works:**
+1. During indexing, LLM analyzes first 10 document chunks + filenames
+2. Generates 5 diverse, specific questions spanning different topics
+3. Questions validated for length (max 200 chars by default)
+4. Cached in Redis with 24h TTL
+5. Displayed in UI sidebar under "💡 Try These Questions"
+
+**Example generated questions:**
+```
+- What is the parameter count of the GPT-3 model?
+- How does the attention mechanism function in "Attention is All You Need"?
+- What are the main differences between BERT and GPT-3?
+- What is the primary contribution of the ResNet paper?
+- How does the software architecture guide suggest handling scalability?
+```
+
+**API Endpoint:**
+```bash
+GET /suggested-questions
+```
+
+**Benefits:**
+- Helps users discover what they can ask
+- Questions are relevant to YOUR specific documents
+- Reduces time to first query
+- Improves user engagement
+
+**Semantic Caching Support:**
+- Similar questions benefit from cache hits
+- Cache similarity threshold: 0.90 (90% semantic similarity)
+- Example: "What is GPT-3?" and "What is the GPT-3 model?" will hit the cache
+
+---
+
 ## RAG Design Decisions
 
 ### Document Chunking
@@ -632,7 +687,7 @@ Answer (be specific and cite sources):
 
 ---
 
-## Advanced RAG Features (9.5/10 Quality Optimizations)
+## Advanced RAG Features 
 
 The system includes **optional advanced features** that significantly improve retrieval quality and answer accuracy. Enable these features in `.env` to achieve industry-leading performance.
 
@@ -745,6 +800,50 @@ ENABLE_CONTEXT_MANAGEMENT=true  # Default: true
 - And more...
 
 **Critical for:** Large document collections, long queries, or high top-k values
+
+---
+
+### ⚡ Real-Time Streaming Responses
+
+**What it does:**
+- **Token-by-token streaming** using Server-Sent Events (SSE)
+- Users see responses as they're generated (no waiting for full completion)
+- Works with both cache hits and cache misses
+- Streams cached responses for consistent UX
+
+**Expected improvement:** 50-90% faster perceived response time (UX improvement)
+
+**Endpoint:**
+```bash
+POST /query/stream
+```
+
+**How it works:**
+1. API streams response as newline-delimited JSON (NDJSON)
+2. First chunk arrives immediately after retrieval (4-6s for cache miss)
+3. Cache hits stream almost instantly (<0.5s to first chunk)
+4. LLM tokens stream in real-time as they're generated
+5. Sources and metadata sent after completion
+
+**Response format:**
+```json
+{"type": "cache_hit", "data": false}
+{"type": "content", "data": "The"}
+{"type": "content", "data": " transformer"}
+{"type": "content", "data": " architecture..."}
+{"type": "sources", "data": [...]}
+{"type": "confidence", "data": "high"}
+{"type": "done"}
+```
+
+**Test streaming:**
+```bash
+python3 tests/functional/test_streaming.py
+```
+
+**Best for:** Interactive applications where perceived latency matters (web UI, chat interfaces)
+
+**UI Integration:** The Streamlit UI automatically uses streaming for all queries
 
 ---
 
@@ -890,18 +989,15 @@ conversational_ai/
 ## What's Next
 
 ### Short Term Improvements
-- [ ] Hybrid search (BM25 + semantic)
-- [ ] Cross-encoder re-ranking
-- [ ] Query analysis and intent parsing
-- [ ] Evaluation dataset and metrics
-- [ ] Chat history and context management
-
-### Medium Term
-- [ ] Multi-modal support (images, tables, charts)
-- [ ] Multi-turn conversations with memory
-- [ ] Semantic chunking with NLP
+- [ ] Multi-turn conversation memory in RAG pipeline (currently UI-only)
 - [ ] User feedback collection (thumbs up/down)
 - [ ] A/B testing framework
+
+### Medium Term
+- [ ] Vision model integration for true multi-modal RAG (GPT-4V, Claude Vision)
+- [ ] Advanced semantic chunking with spaCy/NLTK (currently regex-based)
+- [ ] Conversation summarization and memory persistence
+- [ ] Multi-document comparison and synthesis
 
 ### Long Term
 - [ ] Fine-tuned domain-specific embeddings
