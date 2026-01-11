@@ -1,4 +1,38 @@
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: rag-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: langfuse
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - rag-network
+
+  langfuse:
+    image: langfuse/langfuse:latest
+    container_name: rag-langfuse
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/langfuse
+      NEXTAUTH_SECRET: changeme-random-secret-min-32-chars-long
+      SALT: changeme-random-salt-min-32-chars
+      NEXTAUTH_URL: http://localhost:3000
+      TELEMETRY_ENABLED: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - rag-network
+
   redis:
     image: redis:8-alpine
     container_name: rag-redis
@@ -26,9 +60,8 @@ services:
       - API_HOST=0.0.0.0
       - API_PORT=8000
       - REDIS_URL=redis://redis:6379
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-}
-      - LANGFUSE_HOST=${LANGFUSE_HOST:-https://cloud.langfuse.com}
+      - LANGFUSE_HOST=http://langfuse:3000
+      - ENABLE_OBSERVABILITY=${ENABLE_OBSERVABILITY:-false}
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -36,6 +69,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      langfuse:
+        condition: service_started
     networks:
       - rag-network
 
@@ -73,5 +108,6 @@ networks:
 volumes:
   data:
   logs:
+  postgres_data:
   redis_data:
   prometheus_data:

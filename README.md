@@ -44,9 +44,18 @@ docker-compose exec api python scripts/init_index.py
 # - API Docs: http://localhost:8000/docs
 # - Metrics: http://localhost:8000/metrics
 # - Prometheus: http://localhost:9090
+# - Langfuse (Observability): http://localhost:3000
 ```
 
 **That's it!** All dependencies, Python environment, and services are containerized.
+
+**Optional: Enable LLM Tracing**
+To track LLM calls, token usage, and costs with Langfuse:
+1. Visit http://localhost:3000 and create an account
+2. Get API keys from Langfuse project settings
+3. Add keys to `.env` and set `ENABLE_OBSERVABILITY=true`
+4. Restart: `docker-compose restart api`
+5. See detailed guide: [docs/LANGFUSE_SETUP.md](docs/LANGFUSE_SETUP.md)
 
 ---
 
@@ -57,17 +66,20 @@ docker-compose exec api python scripts/init_index.py
 - **RAM**: Minimum 4GB available
 - **Disk**: 10GB for images and volumes
 
-### Included Dependencies
-All dependencies are containerized in Docker images:
-- FastAPI + Uvicorn (API server)
-- Streamlit (Web UI)
+### Included Services
+All services are containerized and managed by Docker Compose:
+- **API**: FastAPI server with RAG pipeline (Python 3.11)
+- **UI**: Streamlit web interface
+- **Redis**: Semantic caching layer
+- **Prometheus**: Metrics collection and querying
+- **Langfuse**: LLM observability and tracing (optional)
+- **PostgreSQL**: Database for Langfuse
+
+**Libraries:**
 - LangChain (LLM framework)
 - FAISS (Vector database)
 - Sentence Transformers (Embeddings)
-- Redis (Caching)
-- Prometheus Client (Metrics)
 - Pydantic V2 (Configuration)
-- Python 3.11 (runtime)
 
 ---
 
@@ -83,19 +95,32 @@ All dependencies are containerized in Docker images:
 │              FastAPI Server (8000)                       │
 │  Endpoints: /query, /query/stream, /health, /metrics   │
 └─────────────────────────────────────────────────────────┘
-         │              │              │              │
-         ▼              ▼              ▼              ▼
-┌──────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────┐
-│ Redis Cache  │ │RAG Pipeline│ │   FAISS    │ │Prometheus│
-│  (6379)      │ │            │ │Vector Store│ │  (9090)  │
-└──────────────┘ └────────────┘ └────────────┘ └──────────┘
-                       │
-                       ▼
-              ┌─────────────────┐
-              │  LLM Provider   │
-              │ Ollama/Claude/  │
-              │     OpenAI      │
-              └─────────────────┘
+    │         │              │              │           │
+    │         ▼              ▼              ▼           ▼
+    │  ┌──────────┐  ┌────────────┐ ┌──────────┐ ┌──────────┐
+    │  │  Redis   │  │RAG Pipeline│ │ FAISS DB │ │Prometheus│
+    │  │  Cache   │  │            │ │          │ │  Metrics │
+    │  └──────────┘  └────────────┘ └──────────┘ └──────────┘
+    │                       │
+    │                       ▼
+    │              ┌─────────────────┐
+    │              │  LLM Provider   │
+    │              │ Ollama/Claude/  │
+    │              │     OpenAI      │
+    │              └─────────────────┘
+    │
+    │  Observability (Optional)
+    └──────────────────────┐
+                           ▼
+                  ┌─────────────────┐
+                  │   Langfuse UI   │
+                  │     (3000)      │
+                  └────────┬────────┘
+                           ▼
+                  ┌─────────────────┐
+                  │   PostgreSQL    │
+                  │     (5432)      │
+                  └─────────────────┘
 ```
 
 **Key Components:**
@@ -104,6 +129,7 @@ All dependencies are containerized in Docker images:
 - **Semantic Cache**: Redis-based caching with 95% similarity threshold
 - **Streaming Responses**: Real-time token streaming via NDJSON
 - **Prometheus Metrics**: 15+ metrics for monitoring query performance
+- **Langfuse Tracing**: Optional LLM observability with token/cost tracking
 - **Multi-Provider Support**: Works with Ollama, Claude, OpenAI via LangChain
 
 ---
@@ -654,7 +680,8 @@ conversational_ai/
 - **[README.md](README.md)** - This file (getting started, configuration, usage)
 - **[docs/HLD.md](docs/HLD.md)** - High-Level Design (architecture, components, data flows)
 - **[docs/LLD.md](docs/LLD.md)** - Low-Level Design (class diagrams, algorithms, APIs)
-- **[docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)** - Monitoring setup and metrics
+- **[docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)** - Prometheus metrics and monitoring
+- **[docs/LANGFUSE_SETUP.md](docs/LANGFUSE_SETUP.md)** - Langfuse LLM tracing setup (Docker)
 
 ---
 
