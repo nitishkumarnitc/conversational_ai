@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.pyc
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Data (will be mounted as volume)
+data/vector_db/
+*.faiss
+*.pkl
+*.index
+
+# Logs (will be mounted as volume)
+logs/
+*.log
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Documentation (not needed in image)
+*.md
+docs/
+diagrams/
+
+# Temporary
+*.tmp
+*.bak
+nohup.out
+streamlit.log
+api.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Monitoring config (mounted as volume)
+monitoring/

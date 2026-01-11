@@ -1,0 +1,347 @@
+Python Best Practices for Production Code
+
+1. Code Style and Formatting
+
+PEP 8 Compliance:
+- Use 4 spaces for indentation (never tabs)
+- Limit lines to 79 characters for code, 72 for comments
+- Use snake_case for functions and variables
+- Use PascalCase for class names
+- Use UPPER_CASE for constants
+
+Tools:
+- black: Automatic code formatter
+- flake8: Linting and style checking
+- pylint: Comprehensive code analysis
+- isort: Import statement organization
+
+2. Type Hints
+
+Always use type hints in production code:
+
+```python
+def calculate_total(items: list[dict], tax_rate: float = 0.08) -> float:
+    """Calculate total price with tax."""
+    subtotal = sum(item['price'] for item in items)
+    return subtotal * (1 + tax_rate)
+```
+
+Benefits:
+- Catch bugs at development time
+- Better IDE autocomplete
+- Self-documenting code
+- Enable static type checking with mypy
+
+3. Documentation
+
+Docstrings:
+- Use Google or NumPy style
+- Document all public functions, classes, and modules
+- Include parameters, return values, and exceptions
+
+```python
+def process_document(file_path: str, chunk_size: int = 512) -> list[str]:
+    """
+    Process a document and split it into chunks.
+
+    Args:
+        file_path: Path to the document file
+        chunk_size: Maximum size of each chunk in characters
+
+    Returns:
+        List of document chunks
+
+    Raises:
+        FileNotFoundError: If file_path doesn't exist
+        ValueError: If chunk_size is less than 1
+    """
+    pass
+```
+
+4. Error Handling
+
+Be specific with exceptions:
+
+```python
+# Bad
+try:
+    data = load_file(path)
+except:
+    print("Error!")
+
+# Good
+try:
+    data = load_file(path)
+except FileNotFoundError:
+    logger.error(f"File not found: {path}")
+    raise
+except PermissionError:
+    logger.error(f"Permission denied: {path}")
+    raise
+```
+
+Custom exceptions:
+```python
+class InvalidConfigError(Exception):
+    """Raised when configuration is invalid."""
+    pass
+```
+
+5. Logging
+
+Use structured logging:
+
+```python
+import logging
+
+logger = logging.getLogger(__name__)
+
+# Good
+logger.info("Processing document", extra={
+    "file_path": path,
+    "chunk_size": chunk_size,
+    "num_chunks": len(chunks)
+})
+
+# Avoid
+print(f"Processing {path}")
+```
+
+Log levels:
+- DEBUG: Detailed diagnostic information
+- INFO: General informational messages
+- WARNING: Something unexpected but handled
+- ERROR: Serious problem, operation failed
+- CRITICAL: System failure
+
+6. Configuration Management
+
+Use environment variables and configuration files:
+
+```python
+from pydantic import BaseSettings
+
+class Settings(BaseSettings):
+    api_key: str
+    model_name: str = "gpt-4"
+    temperature: float = 0.3
+
+    class Config:
+        env_file = ".env"
+
+settings = Settings()
+```
+
+Never hardcode:
+- API keys
+- Database credentials
+- File paths
+- URLs
+
+7. Testing
+
+Write comprehensive tests:
+
+```python
+import pytest
+
+def test_calculate_total():
+    items = [{"price": 10.0}, {"price": 20.0}]
+    assert calculate_total(items, tax_rate=0.1) == 33.0
+
+def test_calculate_total_empty():
+    assert calculate_total([], tax_rate=0.1) == 0.0
+
+def test_calculate_total_no_tax():
+    items = [{"price": 100.0}]
+    assert calculate_total(items, tax_rate=0.0) == 100.0
+```
+
+Test coverage:
+- Aim for 70-80% coverage on critical paths
+- Test edge cases and error conditions
+- Use fixtures for test data
+- Mock external dependencies
+
+8. Dependency Management
+
+Use requirements.txt or pyproject.toml:
+
+```
+# requirements.txt
+fastapi>=0.100.0,<0.101.0
+pydantic>=2.0.0,<3.0.0
+pytest>=7.0.0,<8.0.0
+```
+
+Pin versions in production:
+- Use exact versions or narrow ranges
+- Separate dev and production dependencies
+- Use virtual environments
+
+9. Code Organization
+
+Project structure:
+```
+project/
+├── src/
+│   ├── __init__.py
+│   ├── api/
+│   ├── models/
+│   └── utils/
+├── tests/
+│   ├── unit/
+│   └── integration/
+├── docs/
+├── requirements.txt
+└── README.md
+```
+
+Module design:
+- Single Responsibility Principle
+- Keep modules focused and cohesive
+- Avoid circular dependencies
+- Use __init__.py for clean imports
+
+10. Performance Optimization
+
+Profile before optimizing:
+```python
+import cProfile
+import pstats
+
+profiler = cProfile.Profile()
+profiler.enable()
+# Code to profile
+profiler.disable()
+stats = pstats.Stats(profiler)
+stats.sort_stats('cumulative')
+stats.print_stats(10)
+```
+
+Common optimizations:
+- Use list comprehensions over loops when appropriate
+- Cache expensive computations
+- Use generators for large datasets
+- Batch database operations
+- Use connection pooling
+
+11. Security
+
+Input validation:
+```python
+from pydantic import BaseModel, validator
+
+class User(BaseModel):
+    email: str
+    age: int
+
+    @validator('age')
+    def validate_age(cls, v):
+        if v < 0 or v > 150:
+            raise ValueError('Invalid age')
+        return v
+```
+
+Security practices:
+- Validate all user input
+- Use parameterized queries (prevent SQL injection)
+- Don't expose sensitive data in logs
+- Use HTTPS for API calls
+- Keep dependencies updated
+
+12. Async Programming
+
+Use asyncio for I/O bound operations:
+
+```python
+import asyncio
+import aiohttp
+
+async def fetch_data(url: str) -> dict:
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url) as response:
+            return await response.json()
+
+async def main():
+    urls = ['url1', 'url2', 'url3']
+    tasks = [fetch_data(url) for url in urls]
+    results = await asyncio.gather(*tasks)
+    return results
+```
+
+When to use async:
+- Multiple API calls
+- Database operations
+- File I/O
+- Web scraping
+
+13. Context Managers
+
+Always use context managers for resources:
+
+```python
+# Good
+with open('file.txt', 'r') as f:
+    data = f.read()
+
+# Good - custom context manager
+from contextlib import contextmanager
+
+@contextmanager
+def database_connection(db_url):
+    conn = connect(db_url)
+    try:
+        yield conn
+    finally:
+        conn.close()
+```
+
+14. Data Classes
+
+Use dataclasses for simple data containers:
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Document:
+    content: str
+    metadata: dict
+    source: str = "unknown"
+
+    def word_count(self) -> int:
+        return len(self.content.split())
+```
+
+15. Memory Management
+
+Be mindful of memory:
+- Use generators for large datasets
+- Delete large objects when done
+- Use `__slots__` for memory-intensive classes
+- Profile memory usage with memory_profiler
+
+```python
+# Memory efficient
+def read_large_file(file_path: str):
+    with open(file_path) as f:
+        for line in f:
+            yield line.strip()
+
+# Memory intensive
+def read_large_file_bad(file_path: str):
+    with open(file_path) as f:
+        return f.readlines()  # Loads entire file
+```
+
+Conclusion:
+
+Following these best practices leads to:
+- More maintainable code
+- Fewer bugs
+- Better performance
+- Easier collaboration
+- Smoother deployments
+
+Remember: Write code for humans first, computers second. Your code will be read many more times than it's written.
