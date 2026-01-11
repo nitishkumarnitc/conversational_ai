@@ -72,7 +72,7 @@ def create_llm(
         )
 
     elif provider == "ollama":
-        from langchain_community.chat_models import ChatOllama
+        from langchain_ollama import ChatOllama
         base_url = kwargs.get('base_url') or settings.llm.base_url or "http://localhost:11434"
         return ChatOllama(
             model=model,

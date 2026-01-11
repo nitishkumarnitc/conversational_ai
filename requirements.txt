@@ -36,6 +36,7 @@ langchain-community
 langchain-huggingface
 langchain-anthropic>=0.3.0  # For Claude/Anthropic models
 langchain-openai>=0.2.0     # For OpenAI/GPT models
+langchain-ollama>=1.0.0     # For Ollama local models
 # =========================
 # Embeddings / Vector
 # =========================
