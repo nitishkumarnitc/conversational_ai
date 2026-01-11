@@ -23,12 +23,16 @@ def test_load_txt_file(tmp_path):
     assert doc.metadata["file_type"] == ".txt"
 
 
-def test_unsupported_format():
+def test_unsupported_format(tmp_path):
     """Test that unsupported formats raise an error"""
     loader = DocumentLoader()
 
+    # Create a file with unsupported extension
+    test_file = tmp_path / "test.xyz"
+    test_file.write_text("some content")
+
     with pytest.raises(ValueError, match="Unsupported file format"):
-        loader.load_file(Path("test.xyz"))
+        loader.load_file(test_file)
 
 
 def test_file_not_found():
