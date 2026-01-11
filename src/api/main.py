@@ -62,13 +62,17 @@ async def lifespan(app: FastAPI):
         else:
             logger.info("No existing vector store found. Please index documents.")
 
-        # Initialize RAG pipeline
+        # Initialize RAG pipeline with advanced features
         rag_pipeline = RAGPipeline(
             embedding_service=embedding_service,
             vector_store=vector_store,
             llm_client=llm_client,
             top_k=settings.rag.top_k,
-            similarity_threshold=settings.rag.similarity_threshold
+            similarity_threshold=settings.rag.similarity_threshold,
+            enable_hybrid_search=settings.rag.enable_hybrid_search,
+            enable_reranking=settings.rag.enable_reranking,
+            enable_query_enhancement=settings.rag.enable_query_enhancement,
+            enable_context_management=settings.rag.enable_context_management
         )
 
         # Initialize semantic cache

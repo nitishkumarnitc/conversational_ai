@@ -57,6 +57,12 @@ class RAGConfig(BaseModel):
     confidence_min_sources_medium: int = Field(default=2, ge=1, description="Minimum sources for medium confidence")
     rerank: bool = Field(default=False, description="Enable re-ranking of results")
 
+    # Advanced RAG features (9.5/10 optimizations)
+    enable_hybrid_search: bool = Field(default=False, description="Enable hybrid BM25 + semantic search with RRF fusion")
+    enable_reranking: bool = Field(default=False, description="Enable cross-encoder re-ranking for improved precision")
+    enable_query_enhancement: bool = Field(default=False, description="Enable query enhancement (HyDE, expansion, multi-query)")
+    enable_context_management: bool = Field(default=True, description="Enable token counting and budget management (recommended)")
+
 
 class APIConfig(BaseModel):
     """API server configuration"""
@@ -166,6 +172,16 @@ class Settings(BaseSettings):
             self.rag.confidence_min_sources_high = int(os.getenv("CONFIDENCE_MIN_SOURCES_HIGH"))
         if os.getenv("CONFIDENCE_MIN_SOURCES_MEDIUM"):
             self.rag.confidence_min_sources_medium = int(os.getenv("CONFIDENCE_MIN_SOURCES_MEDIUM"))
+
+        # Advanced RAG features
+        if os.getenv("ENABLE_HYBRID_SEARCH"):
+            self.rag.enable_hybrid_search = os.getenv("ENABLE_HYBRID_SEARCH").lower() == "true"
+        if os.getenv("ENABLE_RERANKING"):
+            self.rag.enable_reranking = os.getenv("ENABLE_RERANKING").lower() == "true"
+        if os.getenv("ENABLE_QUERY_ENHANCEMENT"):
+            self.rag.enable_query_enhancement = os.getenv("ENABLE_QUERY_ENHANCEMENT").lower() == "true"
+        if os.getenv("ENABLE_CONTEXT_MANAGEMENT"):
+            self.rag.enable_context_management = os.getenv("ENABLE_CONTEXT_MANAGEMENT").lower() == "true"
 
         if os.getenv("API_HOST"):
             self.api.host = os.getenv("API_HOST")

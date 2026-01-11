@@ -2,9 +2,16 @@
 RAG Pipeline orchestrating document retrieval and response generation.
 
 Retrieval Strategy:
+- Hybrid Search: Combines BM25 (keyword) + semantic (vector) search via RRF
+- Re-ranking: Cross-encoder re-ranking for improved precision (optional)
+- Query Enhancement: HyDE, expansion, multi-query for better retrieval (optional)
 - Top-K: Retrieve top 5 most similar chunks (configurable)
 - Similarity Threshold: 0.7 minimum score (filters low-quality matches)
-- Re-ranking: Optional (currently disabled, can add cross-encoder)
+
+Context Management:
+- Token counting with tiktoken for all major models
+- Intelligent budget allocation (70% context, 30% generation)
+- Context compression and truncation by relevance
 
 Prompt Engineering:
 - System prompt establishes role and behavior guidelines
@@ -18,6 +25,17 @@ from src.vector_store.faiss_store import FAISSVectorStore
 from src.rag.llm_client import LLMClient
 from src.utils.logger import get_logger
 from src.config.settings import settings
+
+# Import advanced retrieval features
+try:
+    from src.retrieval.hybrid_search import HybridRetriever
+    from src.retrieval.reranker import CrossEncoderReranker
+    from src.retrieval.query_enhancer import AdaptiveQueryEnhancer
+    from src.rag.context_manager import ContextManager
+    ADVANCED_FEATURES_AVAILABLE = True
+except ImportError as e:
+    logger.warning(f"Advanced features not available: {e}")
+    ADVANCED_FEATURES_AVAILABLE = False
 
 logger = get_logger(__name__)
 
@@ -35,7 +53,37 @@ Your responsibilities:
 5. If the question is ambiguous, ask for clarification
 6. Never make up information not present in the context
 
-Format your responses professionally and clearly."""
+Format your responses professionally and clearly.
+
+Here are examples of how to respond:
+
+Example 1 - Technical Question:
+Question: What is the attention mechanism?
+Context: [Source 1: attention_paper.pdf] The attention mechanism allows models to focus on relevant parts of the input when producing output. It computes attention weights to determine importance.
+Answer: The attention mechanism is a neural network component that allows models to focus on relevant parts of the input when producing output. It computes attention weights to determine which input elements are most important for each output element [Source 1].
+
+Example 2 - Comparison Question:
+Question: What's the difference between REST and GraphQL?
+Context: [Source 1: api_guide.txt] REST uses multiple endpoints returning fixed data structures. GraphQL uses a single endpoint where clients specify exactly what data they need.
+Answer: The key differences are:
+- **Endpoints**: REST uses multiple endpoints for different resources, while GraphQL uses a single endpoint [Source 1]
+- **Data Fetching**: REST returns fixed data structures (often over-fetching), while GraphQL lets clients specify exactly what data they need [Source 1]
+- **Flexibility**: GraphQL reduces over-fetching and under-fetching by allowing precise data requests [Source 1]
+
+Example 3 - Insufficient Information:
+Question: What is the performance of GPT-5?
+Context: [Source 1: ai_models.txt] GPT-4 was released in 2023 with improved reasoning capabilities.
+Answer: I don't have information about GPT-5 in the provided context. The available information only discusses GPT-4, which was released in 2023 with improved reasoning capabilities [Source 1]. To answer your question about GPT-5, I would need additional documentation.
+
+Example 4 - Multi-Source Answer:
+Question: What are the benefits of microservices?
+Context: [Source 1: architecture.pdf] Microservices enable independent deployment and scaling. [Source 2: best_practices.txt] They provide fault isolation and technology diversity.
+Answer: Microservices offer several key benefits:
+- **Independent deployment and scaling**: Each service can be deployed and scaled independently [Source 1]
+- **Fault isolation**: Failures in one service don't cascade to others [Source 2]
+- **Technology diversity**: Teams can choose different technologies for different services [Source 2]
+
+Follow these patterns in your responses."""
 
     def __init__(
         self,
@@ -43,7 +91,11 @@ Format your responses professionally and clearly."""
         vector_store: FAISSVectorStore,
         llm_client: LLMClient,
         top_k: int = 5,
-        similarity_threshold: float = 0.7
+        similarity_threshold: float = 0.7,
+        enable_hybrid_search: bool = False,
+        enable_reranking: bool = False,
+        enable_query_enhancement: bool = False,
+        enable_context_management: bool = True
     ):
         """
         Initialize RAG pipeline.
@@ -54,21 +106,85 @@ Format your responses professionally and clearly."""
             llm_client: LLM client for generation
             top_k: Number of documents to retrieve
             similarity_threshold: Minimum similarity score
+            enable_hybrid_search: Use hybrid BM25 + semantic search (default: False)
+            enable_reranking: Use cross-encoder re-ranking (default: False)
+            enable_query_enhancement: Use query enhancement (default: False)
+            enable_context_management: Use token counting and budget management (default: True)
         """
         self.embedding_service = embedding_service
         self.vector_store = vector_store
         self.llm_client = llm_client
+        self.llm = llm_client  # Alias for evaluators
         self.top_k = top_k
         self.similarity_threshold = similarity_threshold
 
+        # Advanced features flags
+        self.enable_hybrid_search = enable_hybrid_search and ADVANCED_FEATURES_AVAILABLE
+        self.enable_reranking = enable_reranking and ADVANCED_FEATURES_AVAILABLE
+        self.enable_query_enhancement = enable_query_enhancement and ADVANCED_FEATURES_AVAILABLE
+        self.enable_context_management = enable_context_management and ADVANCED_FEATURES_AVAILABLE
+
+        # Initialize advanced components
+        self.hybrid_retriever = None
+        self.reranker = None
+        self.query_enhancer = None
+        self.context_manager = None
+
+        if ADVANCED_FEATURES_AVAILABLE:
+            if self.enable_hybrid_search:
+                try:
+                    self.hybrid_retriever = HybridRetriever(
+                        embedding_service=embedding_service,
+                        vector_store=vector_store,
+                        bm25_weight=0.3,
+                        semantic_weight=0.7
+                    )
+                    logger.info("Hybrid search enabled (BM25 + Semantic)")
+                except Exception as e:
+                    logger.warning(f"Failed to initialize hybrid search: {e}")
+                    self.enable_hybrid_search = False
+
+            if self.enable_reranking:
+                try:
+                    self.reranker = CrossEncoderReranker()
+                    logger.info("Cross-encoder re-ranking enabled")
+                except Exception as e:
+                    logger.warning(f"Failed to initialize re-ranker: {e}")
+                    self.enable_reranking = False
+
+            if self.enable_query_enhancement:
+                try:
+                    self.query_enhancer = AdaptiveQueryEnhancer(llm_client=llm_client)
+                    logger.info("Query enhancement enabled (HyDE/expansion/multi-query)")
+                except Exception as e:
+                    logger.warning(f"Failed to initialize query enhancer: {e}")
+                    self.enable_query_enhancement = False
+
+            if self.enable_context_management:
+                try:
+                    model_name = getattr(settings.llm, 'model', 'gpt-4o-mini')
+                    self.context_manager = ContextManager(
+                        model_name=model_name,
+                        generation_tokens=2000
+                    )
+                    logger.info(f"Context management enabled (model={model_name})")
+                except Exception as e:
+                    logger.warning(f"Failed to initialize context manager: {e}")
+                    self.enable_context_management = False
+
         logger.info(
             f"Initialized RAG pipeline (top_k={top_k}, "
-            f"similarity_threshold={similarity_threshold})"
+            f"similarity_threshold={similarity_threshold}, "
+            f"hybrid={self.enable_hybrid_search}, "
+            f"rerank={self.enable_reranking}, "
+            f"query_enhance={self.enable_query_enhancement}, "
+            f"context_mgmt={self.enable_context_management})"
         )
 
     def retrieve(self, query: str) -> List[Dict]:
         """
         Retrieve relevant documents for a query.
+        Uses hybrid search, re-ranking, and query enhancement if enabled.
 
         Args:
             query: User query text
@@ -78,17 +194,74 @@ Format your responses professionally and clearly."""
         """
         logger.info(f"Retrieving documents for query: '{query[:100]}...'")
 
-        # Generate query embedding
-        query_embedding = self.embedding_service.embed_text(query)
+        # Step 1: Query enhancement (if enabled)
+        enhanced_query = query
+        if self.enable_query_enhancement and self.query_enhancer:
+            try:
+                enhanced_query = self.query_enhancer.enhance_for_retrieval(query)
+                logger.debug(f"Enhanced query: '{enhanced_query[:100]}...'")
+            except Exception as e:
+                logger.warning(f"Query enhancement failed, using original: {e}")
+                enhanced_query = query
 
-        # Search vector store
+        # Step 2: Retrieval (hybrid if enabled, otherwise semantic only)
+        results = []
+        if self.enable_hybrid_search and self.hybrid_retriever:
+            try:
+                # Use hybrid search (BM25 + semantic with RRF fusion)
+                search_results = self.hybrid_retriever.search(
+                    query=enhanced_query,
+                    top_k=self.top_k * 4 if self.enable_reranking else self.top_k,
+                    similarity_threshold=self.similarity_threshold
+                )
+                # Convert SearchResult objects to dicts
+                results = [
+                    {
+                        'document': r.document,
+                        'metadata': r.metadata,
+                        'similarity_score': r.score,
+                        'rank': r.rank
+                    }
+                    for r in search_results
+                ]
+                logger.info(f"Hybrid search retrieved {len(results)} documents")
+            except Exception as e:
+                logger.warning(f"Hybrid search failed, falling back to semantic: {e}")
+                # Fallback to semantic search
+                results = self._semantic_search(enhanced_query)
+        else:
+            # Standard semantic search
+            results = self._semantic_search(enhanced_query)
+
+        # Step 3: Re-ranking (if enabled)
+        if self.enable_reranking and self.reranker and results:
+            try:
+                reranked = self.reranker.rerank(
+                    query=enhanced_query,
+                    documents=results,
+                    top_k=self.top_k
+                )
+                logger.info(f"Re-ranked to top {len(reranked)} documents")
+                results = reranked
+            except Exception as e:
+                logger.warning(f"Re-ranking failed, using original ranking: {e}")
+                results = results[:self.top_k]
+        else:
+            # Limit to top_k if no re-ranking
+            results = results[:self.top_k]
+
+        logger.info(f"Retrieved {len(results)} relevant documents (final)")
+        return results
+
+    def _semantic_search(self, query: str) -> List[Dict]:
+        """Perform standard semantic search using vector store."""
+        query_embedding = self.embedding_service.embed_text(query)
         results = self.vector_store.search(
             query_embedding=query_embedding,
-            top_k=self.top_k,
+            top_k=self.top_k * 4 if self.enable_reranking else self.top_k,
             similarity_threshold=self.similarity_threshold
         )
-
-        logger.info(f"Retrieved {len(results)} relevant documents")
+        logger.info(f"Semantic search retrieved {len(results)} documents")
         return results
 
     def generate_response(
@@ -128,8 +301,8 @@ Type 'help' or 'hi' to see what I can do!""",
                 "num_sources": 0
             }
 
-        # Build context from retrieved documents
-        context = self._build_context(retrieved_docs)
+        # Build context from retrieved documents (with query for token management)
+        context = self._build_context(retrieved_docs, query)
 
         # Build prompt
         prompt = self._build_prompt(query, context)
@@ -197,10 +370,33 @@ Type 'help' or 'hi' to see what I can do!""",
         logger.info(f"Query processed successfully (confidence: {response['confidence']})")
         return response
 
-    def _build_context(self, retrieved_docs: List[Dict]) -> str:
-        """Build context string from retrieved documents"""
-        context_parts = []
+    def _build_context(self, retrieved_docs: List[Dict], query: str = "") -> str:
+        """
+        Build context string from retrieved documents.
+        Uses context management for token budget if enabled.
 
+        Args:
+            retrieved_docs: Retrieved documents
+            query: User query (for context management)
+
+        Returns:
+            Context string
+        """
+        # Use context manager if enabled
+        if self.enable_context_management and self.context_manager:
+            try:
+                context = self.context_manager.build_context(
+                    documents=retrieved_docs,
+                    system_prompt=self.SYSTEM_PROMPT,
+                    user_query=query
+                )
+                logger.info(f"Built context with context manager (tokens managed)")
+                return context
+            except Exception as e:
+                logger.warning(f"Context management failed, using standard build: {e}")
+
+        # Standard context building
+        context_parts = []
         for idx, doc in enumerate(retrieved_docs, 1):
             metadata = doc.get("metadata", {})
             filename = metadata.get("filename", "Unknown")
