@@ -21,10 +21,11 @@ VECTOR_DB_DIR = DATA_DIR / "vector_db"
 
 class LLMConfig(BaseModel):
     """LLM configuration settings"""
-    provider: str = Field(default="anthropic", description="LLM provider: anthropic or openai")
+    provider: str = Field(default="anthropic", description="LLM provider: anthropic, openai, or ollama")
     model: str = Field(default="claude-3-5-sonnet-20241022", description="Model identifier")
     temperature: float = Field(default=0.3, ge=0.0, le=1.0)
     max_tokens: int = Field(default=2048, gt=0)
+    base_url: Optional[str] = Field(default=None, description="Base URL for Ollama API")
 
 
 class EmbeddingConfig(BaseModel):
@@ -91,12 +92,16 @@ class Settings(BaseSettings):
         super().__init__(**kwargs)
 
         # Override from environment variables if present
+        if os.getenv("LLM_PROVIDER"):
+            self.llm.provider = os.getenv("LLM_PROVIDER")
         if os.getenv("LLM_MODEL"):
             self.llm.model = os.getenv("LLM_MODEL")
         if os.getenv("LLM_TEMPERATURE"):
             self.llm.temperature = float(os.getenv("LLM_TEMPERATURE"))
         if os.getenv("MAX_TOKENS"):
             self.llm.max_tokens = int(os.getenv("MAX_TOKENS"))
+        if os.getenv("LLM_BASE_URL"):
+            self.llm.base_url = os.getenv("LLM_BASE_URL")
 
         if os.getenv("EMBEDDING_MODEL"):
             self.embedding.model_name = os.getenv("EMBEDDING_MODEL")
@@ -130,6 +135,7 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when using Anthropic as LLM provider")
         if self.llm.provider == "openai" and not self.openai_api_key:
             raise ValueError("OPENAI_API_KEY is required when using OpenAI as LLM provider")
+        # Ollama doesn't need API keys
 
 
 # Global settings instance

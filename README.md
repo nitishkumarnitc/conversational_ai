@@ -4,7 +4,35 @@ A production-ready conversational AI system that answers questions about documen
 
 ## Quick Start
 
-### Using Docker (Recommended)
+### Option 1: Using Ollama (Free, Local, Recommended for Testing)
+
+```bash
+# 1. Install Ollama (macOS/Linux)
+curl -fsSL https://ollama.com/install.sh | sh
+
+# 2. Start Ollama and pull a model
+ollama serve  # Keep this running in one terminal
+ollama pull llama3.2  # In another terminal
+
+# 3. Set up the project
+cp .env.example .env
+# The .env is already configured for Ollama with llama3.2
+
+# 4. Install dependencies
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# 5. Index documents
+python scripts/init_index.py
+
+# 6. Test the system
+python test_rag_quick.py
+
+# See OLLAMA_SETUP.md for detailed instructions
+```
+
+### Option 2: Using Docker (Recommended for Production)
 
 ```bash
 # 1. Clone and navigate to the project
@@ -12,7 +40,10 @@ cd conversational_ai
 
 # 2. Set up environment variables
 cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
+# Edit .env and choose your LLM provider:
+# - For Ollama: LLM_PROVIDER=ollama (default)
+# - For Claude: LLM_PROVIDER=anthropic (add ANTHROPIC_API_KEY)
+# - For OpenAI: LLM_PROVIDER=openai (add OPENAI_API_KEY)
 
 # 3. Add documents to data/documents/
 # (Sample PDFs included: Attention Is All You Need, BERT paper)
@@ -110,12 +141,14 @@ python scripts/init_index.py
 
 ### LLM Selection
 
-**Model**: Claude 3.5 Sonnet (`claude-3-5-sonnet-20241022`)
+**Primary Model**: Claude 3.5 Sonnet (`claude-3-5-sonnet-20241022`)
+
+**Alternative**: Ollama (Open Source) - **Recommended for Testing**
 
 **Configuration**:
 - **Temperature**: 0.3 (factual, grounded responses)
 - **Max Tokens**: 2048
-- **Context Window**: 200k tokens
+- **Context Window**: 200k tokens (Claude), varies by model (Ollama)
 
 **Why Claude**:
 - ✅ **Instruction Following**: Superior at staying grounded in provided context
@@ -123,6 +156,18 @@ python scripts/init_index.py
 - ✅ **Safety**: Built-in guardrails reduce hallucinations
 - ✅ **Accuracy**: Excellent at factual QA tasks
 - ✅ **Citation**: Better at citing sources from context
+
+**Why Ollama** (for development/testing):
+- ✅ **Free**: No API costs whatsoever
+- ✅ **Privacy**: Runs completely locally
+- ✅ **Offline**: Works without internet after model download
+- ✅ **Fast Setup**: Models like llama3.2, phi3, mistral
+- ✅ **Configurable**: Easy to switch between models
+
+**Supported Providers**:
+- `anthropic`: Claude 3.5 Sonnet, Claude Opus
+- `openai`: GPT-4, GPT-3.5-turbo
+- `ollama`: llama3.2, phi3, mistral, qwen2.5 (local, free)
 
 **Temperature Choice**:
 - 0.3 keeps responses factual and consistent
@@ -135,18 +180,18 @@ python scripts/init_index.py
 
 **Configuration**:
 - **Top-K**: 5 documents
-- **Similarity Threshold**: 0.7 (cosine similarity)
+- **Similarity Threshold**: 0.3 (cosine similarity, tuned for sentence-transformers)
 - **Re-ranking**: Disabled (can be enabled for production)
 
 **How It Works**:
 1. **Query Embedding**: Convert user query to 384-dim vector
 2. **FAISS Search**: Fast approximate nearest neighbor search
-3. **Filtering**: Remove results below 0.7 similarity threshold
+3. **Filtering**: Remove results below 0.3 similarity threshold
 4. **Ranking**: Sort by similarity score (highest first)
 
 **Why This Approach**:
 - Top-5 provides enough context without overwhelming the LLM
-- 0.7 threshold filters low-quality matches while being permissive enough
+- 0.3 threshold is tuned for sentence-transformers (0.4-0.6 is good similarity)
 - FAISS IndexFlatL2 gives exact search (good for <1M vectors)
 - Can scale to IndexIVFFlat or HNSW for larger datasets
 
