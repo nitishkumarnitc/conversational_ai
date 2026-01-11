@@ -1,8 +1,8 @@
 """
 Pydantic models for API request/response validation.
 """
-from typing import List, Dict, Optional
-from pydantic import BaseModel, Field
+from typing import List, Dict, Optional, Union
+from pydantic import BaseModel, Field, field_validator
 
 
 class QueryRequest(BaseModel):
@@ -15,8 +15,14 @@ class QueryRequest(BaseModel):
 class Source(BaseModel):
     """Source citation information"""
     filename: str
-    chunk_id: str
+    chunk_id: Union[str, int]
     similarity_score: float
+
+    @field_validator('chunk_id')
+    @classmethod
+    def convert_chunk_id_to_str(cls, v):
+        """Convert chunk_id to string if it's an int"""
+        return str(v)
 
 
 class QueryResponse(BaseModel):

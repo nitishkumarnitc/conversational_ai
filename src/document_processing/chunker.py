@@ -85,7 +85,7 @@ class DocumentChunker:
         for idx, chunk in enumerate(chunks):
             chunk_metadata = {
                 **document.metadata,
-                "chunk_id": idx,
+                "chunk_id": str(idx),
                 "total_chunks": len(chunks),
                 "chunk_size": len(chunk)
             }
