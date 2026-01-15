@@ -94,6 +94,11 @@ class FAISSVectorStore:
         self.index.add(embeddings.astype(np.float32))
 
         # Store documents and metadata
+        # CRITICAL: Ensure we're only storing strings, not Document objects
+        for doc in documents:
+            if not isinstance(doc, str):
+                raise TypeError(f"Expected string but got {type(doc)}: {repr(doc)[:100]}")
+
         self.documents.extend(documents)
         if metadatas:
             self.metadatas.extend(metadatas)
