@@ -6,7 +6,7 @@ from prometheus_client import Counter, Histogram, Gauge, generate_latest, REGIST
 from typing import Optional
 import time
 from functools import wraps
-from src.core.shared.logger import get_logger
+from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)
 

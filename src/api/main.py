@@ -20,19 +20,19 @@ import json
 import hashlib
 import time
 
-from src.api.schemas.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
-from src.features.embeddings.service import EmbeddingService
-from src.features.vector_search.stores.faiss import FAISSVectorStore
-from src.features.llm.providers.client import LLMClient
-from src.features.rag.pipeline import RAGPipeline
-from src.features.document_processing.loader import DocumentLoader
-from src.features.document_processing.chunker import DocumentChunker
-from src.features.caching.semantic_cache import SemanticCache
-from src.integrations.observability.metrics import metrics
-from src.integrations.observability.tracer import tracer
-from src.core.shared.logger import get_logger
-from src.features.question_generation.generator import QuestionGenerator
-from src.core.config.settings import settings, DOCUMENTS_DIR
+from src.presentation.api.v1.schemas.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
+from src.infrastructure.adapters.embeddings.service import EmbeddingService
+from src.infrastructure.adapters.vector_stores.stores.faiss import FAISSVectorStore
+from src.infrastructure.adapters.llm.providers.client import LLMClient
+from src.application.use_cases.rag.pipeline import RAGPipeline
+from src.infrastructure.document_processing.loader import DocumentLoader
+from src.infrastructure.document_processing.chunker import DocumentChunker
+from src.infrastructure.adapters.cache.semantic_cache import SemanticCache
+from src.infrastructure.observability.metrics import metrics
+from src.infrastructure.observability.tracer import tracer
+from src.shared.logging.logger import get_logger
+from src.infrastructure.question_generation.generator import QuestionGenerator
+from src.shared.config.settings import settings, DOCUMENTS_DIR
 
 logger = get_logger(__name__)
 
