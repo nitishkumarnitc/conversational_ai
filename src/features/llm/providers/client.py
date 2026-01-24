@@ -19,7 +19,7 @@ Benefits of this approach:
 from typing import Optional
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.language_models import BaseChatModel
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 from src.core.config.settings import settings
 
 logger = get_logger(__name__)

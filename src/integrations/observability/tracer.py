@@ -8,7 +8,7 @@ import time
 from langfuse import Langfuse
 from langfuse.decorators import observe, langfuse_context
 from src.core.config.settings import settings
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

@@ -21,17 +21,17 @@ import hashlib
 import time
 
 from src.api.schemas.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
-from src.services.embedding.service import EmbeddingService
-from src.infrastructure.storage.vector_store import FAISSVectorStore
-from src.services.llm.client import LLMClient
-from src.services.rag.pipeline import RAGPipeline
-from src.services.document.loader import DocumentLoader
-from src.services.document.chunker import DocumentChunker
-from src.services.cache.semantic_cache import SemanticCache
-from src.infrastructure.observability.metrics import metrics
-from src.infrastructure.observability.tracer import tracer
-from src.core.logger import get_logger
-from src.infrastructure.generators.question_generator import QuestionGenerator
+from src.features.embeddings.service import EmbeddingService
+from src.features.vector_search.stores.faiss import FAISSVectorStore
+from src.features.llm.providers.client import LLMClient
+from src.features.rag.pipeline import RAGPipeline
+from src.features.document_processing.loader import DocumentLoader
+from src.features.document_processing.chunker import DocumentChunker
+from src.features.caching.semantic_cache import SemanticCache
+from src.integrations.observability.metrics import metrics
+from src.integrations.observability.tracer import tracer
+from src.core.shared.logger import get_logger
+from src.features.question_generation.generator import QuestionGenerator
 from src.core.config.settings import settings, DOCUMENTS_DIR
 
 logger = get_logger(__name__)

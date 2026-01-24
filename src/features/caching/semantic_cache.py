@@ -11,8 +11,8 @@ import redis
 from numpy import dot
 from numpy.linalg import norm
 from src.core.config.settings import settings
-from src.services.embedding.service import EmbeddingService
-from src.core.logger import get_logger
+from src.features.embeddings.service import EmbeddingService
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

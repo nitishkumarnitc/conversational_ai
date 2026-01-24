@@ -20,20 +20,20 @@ Prompt Engineering:
 - Explicit instructions for handling ambiguous queries
 """
 from typing import List, Dict, Optional
-from src.services.embedding.service import EmbeddingService
-from src.infrastructure.storage.vector_store import FAISSVectorStore
-from src.services.llm.client import LLMClient
-from src.core.logger import get_logger
+from src.features.embeddings.service import EmbeddingService
+from src.features.vector_search.stores.faiss import FAISSVectorStore
+from src.features.llm.providers.client import LLMClient
+from src.core.shared.logger import get_logger
 from src.core.config.settings import settings
 
 logger = get_logger(__name__)
 
 # Import advanced retrieval features
 try:
-    from src.services.retrieval.hybrid_search import HybridRetriever
-    from src.services.retrieval.reranker import CrossEncoderReranker
-    from src.services.retrieval.query_enhancer import AdaptiveQueryEnhancer
-    from src.services.llm.context_manager import ContextManager
+    from src.features.vector_search.hybrid_search import HybridRetriever
+    from src.features.vector_search.reranker import CrossEncoderReranker
+    from src.features.vector_search.query_enhancer import AdaptiveQueryEnhancer
+    from src.features.llm.context_manager import ContextManager
     ADVANCED_FEATURES_AVAILABLE = True
 except ImportError as e:
     logger.warning(f"Advanced features not available: {e}")

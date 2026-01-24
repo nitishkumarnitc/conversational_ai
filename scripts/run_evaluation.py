@@ -20,12 +20,12 @@ sys.path.insert(0, str(project_root))
 
 import argparse
 from src.core.config.settings import settings
-from src.services.embedding.service import EmbeddingService
-from src.infrastructure.storage.vector_store import FAISSVectorStore
-from src.services.llm.client import LLMClient
-from src.services.rag.pipeline import RAGPipeline
+from src.features.embeddings.service import EmbeddingService
+from src.features.vector_search.stores.faiss import FAISSVectorStore
+from src.features.llm.providers.client import LLMClient
+from src.features.rag.pipeline import RAGPipeline
 from src.evaluation.runner import EvaluationRunner
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

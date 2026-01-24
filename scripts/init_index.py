@@ -9,12 +9,12 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.services.document.loader import DocumentLoader
-from src.services.document.chunker import DocumentChunker
-from src.services.embedding.service import EmbeddingService
-from src.infrastructure.storage.vector_store import FAISSVectorStore
+from src.features.document_processing.loader import DocumentLoader
+from src.features.document_processing.chunker import DocumentChunker
+from src.features.embeddings.service import EmbeddingService
+from src.features.vector_search.stores.faiss import FAISSVectorStore
 from src.core.config.settings import settings, DOCUMENTS_DIR
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

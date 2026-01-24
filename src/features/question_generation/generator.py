@@ -6,7 +6,7 @@ Uses LLM to analyze documents and generate relevant sample questions automatical
 from typing import List, Optional
 import re
 import json
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

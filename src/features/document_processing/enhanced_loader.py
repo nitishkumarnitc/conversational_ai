@@ -12,8 +12,8 @@ from pypdf import PdfReader
 from PIL import Image
 from docx import Document as DocxDocument
 
-from src.services.document.loader import DocumentLoader, Document
-from src.core.logger import get_logger
+from src.features.document_processing.loader import DocumentLoader, Document
+from src.core.shared.logger import get_logger
 
 logger = get_logger(__name__)
 

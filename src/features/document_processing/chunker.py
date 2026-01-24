@@ -5,9 +5,9 @@ Uses LangChain's RecursiveCharacterTextSplitter for intelligent chunking.
 from typing import List, Dict, Optional
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 import tiktoken
-from src.core.logger import get_logger
+from src.core.shared.logger import get_logger
 from src.core.config.settings import settings
-from src.services.document.loader import Document
+from src.features.document_processing.loader import Document
 
 logger = get_logger(__name__)
 
