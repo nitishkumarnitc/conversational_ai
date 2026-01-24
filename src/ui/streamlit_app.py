@@ -21,12 +21,17 @@ from typing import Dict, List, Generator
 API_URL = os.getenv("API_URL", "http://localhost:8000")
 ENABLE_STREAMING = os.getenv("ENABLE_STREAMING", "true").lower() == "true"
 
-# Available models per provider
-AVAILABLE_MODELS = {
-    "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"],
-    "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
-    "ollama": ["llama3.2", "llama3.1", "phi3", "mistral", "qwen2.5"]
-}
+# Available models per provider - loaded from settings
+try:
+    from src.config.settings import settings
+    AVAILABLE_MODELS = settings.ui.available_models
+except Exception:
+    # Fallback if settings can't be loaded (shouldn't happen in normal operation)
+    AVAILABLE_MODELS = {
+        "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"],
+        "openai": ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"],
+        "ollama": ["llama3.2", "llama3.1", "phi3", "mistral", "qwen2.5"]
+    }
 
 # Page config
 st.set_page_config(
