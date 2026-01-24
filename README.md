@@ -81,13 +81,14 @@ All services are containerized and managed by Docker Compose:
 - **API**: FastAPI server with RAG pipeline (Python 3.11)
 - **UI**: Streamlit web interface
 - **Redis**: Semantic caching layer
+- **Vector Databases**: Qdrant, Pinecone, Milvus, or FAISS (configurable)
 - **Prometheus**: Metrics collection and querying
 - **Langfuse**: LLM observability and tracing (optional)
 - **PostgreSQL**: Database for Langfuse
 
 **Libraries:**
 - LangChain (LLM framework)
-- FAISS (Vector database)
+- Multi-Vector Store Support (Qdrant, Pinecone, Milvus, FAISS)
 - Sentence Transformers (Embeddings)
 - Pydantic V2 (Configuration)
 
@@ -108,10 +109,20 @@ All services are containerized and managed by Docker Compose:
     │         │              │              │           │
     │         ▼              ▼              ▼           ▼
     │  ┌──────────┐  ┌────────────┐ ┌──────────┐ ┌──────────┐
-    │  │  Redis   │  │RAG Pipeline│ │ FAISS DB │ │Prometheus│
-    │  │  Cache   │  │            │ │          │ │  Metrics │
+    │  │  Redis   │  │RAG Pipeline│ │  Vector  │ │Prometheus│
+    │  │  Cache   │  │            │ │ Database │ │  Metrics │
     │  └──────────┘  └────────────┘ └──────────┘ └──────────┘
-    │                       │
+    │                       │              │
+    │                       │              ▼
+    │                       │      ┌───────────────────┐
+    │                       │      │ Vector Store      │
+    │                       │      │ Factory Pattern   │
+    │                       │      ├───────────────────┤
+    │                       │      │ • Qdrant (Local)  │
+    │                       │      │ • Pinecone (Cloud)│
+    │                       │      │ • Milvus (Scale)  │
+    │                       │      │ • FAISS (Default) │
+    │                       │      └───────────────────┘
     │                       ▼
     │              ┌─────────────────┐
     │              │  LLM Provider   │
@@ -135,8 +146,12 @@ All services are containerized and managed by Docker Compose:
 
 **Key Components:**
 - **RAG Pipeline**: Orchestrates retrieval and generation (application layer)
-- **FAISS Vector Store**: Stores 384-dim embeddings for fast similarity search
-- **Semantic Cache**: Redis-based caching with 0.85 similarity threshold (12-64x speedup)
+- **Multi-Vector Store Support**: Pluggable architecture with factory pattern
+  - **Qdrant**: Open-source, local deployment, advanced filtering
+  - **Pinecone**: Managed cloud service, serverless, auto-scaling
+  - **Milvus**: Large-scale distributed deployments, GPU support
+  - **FAISS**: Default, local, fast in-memory search
+- **Semantic Cache**: Redis-based caching with intelligent no-info detection
 - **Streaming Responses**: Real-time token streaming via NDJSON
 - **Prometheus Metrics**: 15+ metrics for monitoring query performance
 - **Langfuse Tracing**: Optional LLM observability with token/cost tracking
@@ -170,6 +185,28 @@ LLM_BASE_URL=http://localhost:11434/v1
 # LLM_PROVIDER=openai
 # OPENAI_API_KEY=your_key_here
 # LLM_MODEL=gpt-4
+
+# Vector Store Provider (choose one)
+VECTOR_STORE_PROVIDER=qdrant     # qdrant, pinecone, milvus, or faiss
+
+# For Qdrant (default, local)
+QDRANT_HOST=qdrant
+QDRANT_PORT=6333
+QDRANT_COLLECTION=rag_documents
+
+# For Pinecone (managed cloud)
+# VECTOR_STORE_PROVIDER=pinecone
+# PINECONE_API_KEY=your_key_here
+# PINECONE_INDEX=rag-index
+# PINECONE_ENVIRONMENT=us-east-1-aws
+# PINECONE_CLOUD=aws
+
+# For Milvus (distributed deployment)
+# VECTOR_STORE_PROVIDER=milvus
+# MILVUS_HOST=localhost
+# MILVUS_PORT=19530
+# MILVUS_USER=username
+# MILVUS_PASSWORD=password
 
 # Embedding Model
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
@@ -583,6 +620,121 @@ For more details, see [docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)
 
 ---
 
+## Vector Database Options
+
+The system supports **4 vector database backends** with a unified interface via factory pattern. Switch between them by changing a single environment variable.
+
+### 🔷 Qdrant (Default - Recommended)
+**Best for:** Local development, production deployments, advanced filtering
+
+**Features:**
+- ✅ Open-source, self-hosted
+- ✅ Advanced filtering and metadata search
+- ✅ HNSW indexing for fast similarity search
+- ✅ Automatic persistence
+- ✅ REST API and gRPC
+- ✅ Included in docker-compose.yml
+
+**Setup:**
+```bash
+# In .env
+VECTOR_STORE_PROVIDER=qdrant
+QDRANT_HOST=qdrant
+QDRANT_PORT=6333
+
+# Start with Docker Compose
+docker-compose up -d qdrant
+```
+
+**Access Qdrant UI:** http://localhost:6333/dashboard
+
+---
+
+### 🔶 Pinecone (Managed Cloud)
+**Best for:** Production, serverless, auto-scaling deployments
+
+**Features:**
+- ✅ Fully managed (no infrastructure)
+- ✅ Serverless auto-scaling
+- ✅ Global deployment
+- ✅ Built-in backups and monitoring
+- ❌ Requires API key and paid plan
+
+**Setup:**
+```bash
+# In .env
+VECTOR_STORE_PROVIDER=pinecone
+PINECONE_API_KEY=your_key_here
+PINECONE_INDEX=rag-index
+PINECONE_ENVIRONMENT=us-east-1-aws
+PINECONE_CLOUD=aws
+```
+
+**Get API key:** https://www.pinecone.io/
+
+---
+
+### 🔷 Milvus (Enterprise Scale)
+**Best for:** Large-scale distributed deployments, GPU acceleration
+
+**Features:**
+- ✅ Distributed architecture
+- ✅ GPU acceleration support
+- ✅ Billion-scale vectors
+- ✅ Multiple indexing algorithms
+- ⚠️ More complex setup
+
+**Setup:**
+```bash
+# In .env
+VECTOR_STORE_PROVIDER=milvus
+MILVUS_HOST=localhost
+MILVUS_PORT=19530
+MILVUS_USER=username
+MILVUS_PASSWORD=password
+
+# Requires separate Milvus deployment
+```
+
+---
+
+### 🔸 FAISS (Local/Testing)
+**Best for:** Quick testing, small datasets, no external dependencies
+
+**Features:**
+- ✅ Pure Python, no external services
+- ✅ Fast in-memory search
+- ✅ No setup required
+- ❌ Not scalable for production
+- ❌ No persistence (saves to disk)
+
+**Setup:**
+```bash
+# In .env
+VECTOR_STORE_PROVIDER=faiss
+# No additional config needed
+```
+
+---
+
+### Vector Store Comparison
+
+| Feature | Qdrant | Pinecone | Milvus | FAISS |
+|---------|--------|----------|--------|-------|
+| **Deployment** | Self-hosted | Managed Cloud | Self-hosted | Local |
+| **Cost** | Free (OSS) | Paid ($70/mo+) | Free (OSS) | Free |
+| **Scalability** | High | Very High | Very High | Low |
+| **Setup Complexity** | Easy | Easiest | Medium | Easiest |
+| **Filtering** | Advanced | Good | Advanced | Basic |
+| **Production Ready** | ✅ Yes | ✅ Yes | ✅ Yes | ❌ No |
+| **Best For** | Most users | Serverless | Enterprise | Testing |
+
+**Recommendation:** Use **Qdrant** for most use cases (local development and production). It's free, powerful, and easy to deploy.
+
+For detailed architecture and migration guide, see **[docs/VECTOR_STORE_ARCHITECTURE.md](docs/VECTOR_STORE_ARCHITECTURE.md)**
+
+---
+
 ### 💡 Dynamic Question Generation
 
 **What it does:**
@@ -662,7 +814,11 @@ GET /suggested-questions
 - **Strategy**: Top-K with similarity threshold
 - **Top-K**: 5 documents
 - **Threshold**: 0.3 (cosine similarity)
-- **Vector DB**: FAISS IndexFlatL2 (exact search)
+- **Vector Databases**: Pluggable multi-store support
+  - **Qdrant**: Open-source, HNSW index, advanced filtering
+  - **Pinecone**: Managed cloud, serverless, auto-scaling
+  - **Milvus**: Distributed, GPU-accelerated, enterprise-scale
+  - **FAISS**: Local, in-memory, exact search (default)
 - **Advanced Features**: Hybrid search, cross-encoder re-ranking, query enhancement (see below)
 
 ### Prompt Engineering
@@ -982,25 +1138,50 @@ conversational_ai/
 ## Documentation
 
 - **[README.md](README.md)** - This file (getting started, configuration, usage)
-- **[docs/HLD.md](docs/HLD.md)** - High-Level Design (architecture, components, data flows)
-- **[docs/LLD.md](docs/LLD.md)** - Low-Level Design (class diagrams, algorithms, APIs)
+- **[CURRENT_ARCHITECTURE.md](CURRENT_ARCHITECTURE.md)** - Current system architecture (hexagonal/clean)
+- **[docs/VECTOR_STORE_ARCHITECTURE.md](docs/VECTOR_STORE_ARCHITECTURE.md)** - Vector database architecture and migration guide
+- **[docs/RAG_ENHANCEMENT_ROADMAP.md](docs/RAG_ENHANCEMENT_ROADMAP.md)** - Future enhancements (hallucination detection, guardrails, security)
 - **[docs/OBSERVABILITY_GUIDE.md](docs/OBSERVABILITY_GUIDE.md)** - Prometheus metrics and monitoring
 - **[docs/LANGFUSE_SETUP.md](docs/LANGFUSE_SETUP.md)** - Langfuse LLM tracing setup (Docker)
+- **[docs/DYNAMIC_QUESTION_GENERATION.md](docs/DYNAMIC_QUESTION_GENERATION.md)** - LLM-powered question generation
+- **[VECTOR_STORES_SUMMARY.md](VECTOR_STORES_SUMMARY.md)** - Quick reference for vector store implementations
 
 ---
 
 ## What's Next
 
-### Short Term Improvements
-- [ ] Multi-turn conversation memory in RAG pipeline (currently UI-only)
-- [ ] User feedback collection (thumbs up/down)
-- [ ] A/B testing framework
+See **[docs/RAG_ENHANCEMENT_ROADMAP.md](docs/RAG_ENHANCEMENT_ROADMAP.md)** for the complete enhancement plan including:
 
-### Medium Term
-- [ ] Vision model integration for true multi-modal RAG (GPT-4V, Claude Vision)
-- [ ] Advanced semantic chunking with spaCy/NLTK (currently regex-based)
-- [ ] Conversation summarization and memory persistence
-- [ ] Multi-document comparison and synthesis
+### Phase 1: Security & Safety (Weeks 1-2) - CRITICAL
+- [ ] Prompt injection detection and protection
+- [ ] Input validation and sanitization
+- [ ] Toxicity and bias detection
+- [ ] Comprehensive audit logging
+
+### Phase 2: Quality & Reliability (Weeks 3-5) - HIGH PRIORITY
+- [ ] Groundedness checking (verify LLM claims against documents)
+- [ ] Citation and attribution system
+- [ ] Hybrid search (BM25 + semantic)
+- [ ] Cross-encoder reranking
+
+### Phase 3: Performance (Weeks 6-7)
+- [ ] Embedding caching (avoid recomputation)
+- [ ] Async and parallel processing
+- [ ] Batch processing
+- [ ] Query optimization
+
+### Phase 4: Evaluation & Monitoring (Weeks 8-10)
+- [ ] Answer relevance scoring
+- [ ] Advanced RAG-specific metrics
+- [ ] Real-time quality dashboards
+- [ ] Human feedback loop
+
+### Phase 5: Advanced Features (Weeks 11-14)
+- [ ] Query decomposition for complex questions
+- [ ] HyDE (Hypothetical Document Embeddings)
+- [ ] Contextual compression
+- [ ] PII detection and redaction
+- [ ] Multi-hop reasoning
 
 ### Long Term
 - [ ] Fine-tuned domain-specific embeddings
