@@ -10,9 +10,9 @@ from typing import Optional, Dict, Any
 import redis
 from numpy import dot
 from numpy.linalg import norm
-from src.config.settings import settings
-from src.embeddings.embedding_service import EmbeddingService
-from src.utils.logger import get_logger
+from src.core.config.settings import settings
+from src.services.embedding.service import EmbeddingService
+from src.core.logger import get_logger
 
 logger = get_logger(__name__)
 

@@ -19,13 +19,13 @@ project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
 import argparse
-from src.config.settings import settings
-from src.embeddings.embedding_service import EmbeddingService
-from src.vector_store.faiss_store import FAISSVectorStore
-from src.rag.llm_client import LLMClient
-from src.rag.pipeline import RAGPipeline
+from src.core.config.settings import settings
+from src.services.embedding.service import EmbeddingService
+from src.infrastructure.storage.vector_store import FAISSVectorStore
+from src.services.llm.client import LLMClient
+from src.services.rag.pipeline import RAGPipeline
 from src.evaluation.runner import EvaluationRunner
-from src.utils.logger import get_logger
+from src.core.logger import get_logger
 
 logger = get_logger(__name__)
 

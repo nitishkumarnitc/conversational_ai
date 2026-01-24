@@ -23,7 +23,7 @@ ENABLE_STREAMING = os.getenv("ENABLE_STREAMING", "true").lower() == "true"
 
 # Available models per provider - loaded from settings
 try:
-    from src.config.settings import settings
+    from src.core.config.settings import settings
     AVAILABLE_MODELS = settings.ui.available_models
 except Exception:
     # Fallback if settings can't be loaded (shouldn't happen in normal operation)

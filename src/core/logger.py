@@ -3,7 +3,7 @@ Centralized logging configuration using loguru.
 """
 import sys
 from loguru import logger
-from src.config.settings import settings
+from src.core.config.settings import settings
 
 # Remove default handler
 logger.remove()

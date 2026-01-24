@@ -12,8 +12,8 @@ Design Decisions:
 from typing import List, Optional
 import numpy as np
 from sentence_transformers import SentenceTransformer
-from src.utils.logger import get_logger
-from src.config.settings import settings
+from src.core.logger import get_logger
+from src.core.config.settings import settings
 
 logger = get_logger(__name__)
 

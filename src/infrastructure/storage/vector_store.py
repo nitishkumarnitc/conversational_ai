@@ -12,8 +12,8 @@ from typing import List, Dict, Tuple, Optional
 import numpy as np
 import faiss
 import pickle
-from src.utils.logger import get_logger
-from src.config.settings import settings, VECTOR_DB_DIR
+from src.core.logger import get_logger
+from src.core.config.settings import settings, VECTOR_DB_DIR
 
 logger = get_logger(__name__)
 

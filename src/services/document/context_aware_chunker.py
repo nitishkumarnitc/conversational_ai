@@ -4,8 +4,8 @@ Uses sentence boundaries, paragraph breaks, and semantic similarity to create co
 """
 from typing import List, Dict, Any
 import re
-from src.api.models import Document
-from src.utils.logger import get_logger
+from src.api.schemas.models import Document
+from src.core.logger import get_logger
 
 logger = get_logger(__name__)
 

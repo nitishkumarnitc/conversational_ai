@@ -20,19 +20,19 @@ import json
 import hashlib
 import time
 
-from src.api.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
-from src.embeddings.embedding_service import EmbeddingService
-from src.vector_store.faiss_store import FAISSVectorStore
-from src.rag.llm_client import LLMClient
-from src.rag.pipeline import RAGPipeline
-from src.document_processing.loader import DocumentLoader
-from src.document_processing.chunker import DocumentChunker
-from src.cache.semantic_cache import SemanticCache
-from src.observability.metrics import metrics
-from src.observability.langfuse_tracer import tracer
-from src.utils.logger import get_logger
-from src.utils.question_generator import QuestionGenerator
-from src.config.settings import settings, DOCUMENTS_DIR
+from src.api.schemas.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
+from src.services.embedding.service import EmbeddingService
+from src.infrastructure.storage.vector_store import FAISSVectorStore
+from src.services.llm.client import LLMClient
+from src.services.rag.pipeline import RAGPipeline
+from src.services.document.loader import DocumentLoader
+from src.services.document.chunker import DocumentChunker
+from src.services.cache.semantic_cache import SemanticCache
+from src.infrastructure.observability.metrics import metrics
+from src.infrastructure.observability.tracer import tracer
+from src.core.logger import get_logger
+from src.infrastructure.generators.question_generator import QuestionGenerator
+from src.core.config.settings import settings, DOCUMENTS_DIR
 
 logger = get_logger(__name__)
 
