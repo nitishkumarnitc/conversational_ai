@@ -134,13 +134,16 @@ All services are containerized and managed by Docker Compose:
 ```
 
 **Key Components:**
-- **RAG Pipeline**: Orchestrates retrieval and generation
+- **RAG Pipeline**: Orchestrates retrieval and generation (application layer)
 - **FAISS Vector Store**: Stores 384-dim embeddings for fast similarity search
-- **Semantic Cache**: Redis-based caching with 95% similarity threshold
+- **Semantic Cache**: Redis-based caching with 0.85 similarity threshold (12-64x speedup)
 - **Streaming Responses**: Real-time token streaming via NDJSON
 - **Prometheus Metrics**: 15+ metrics for monitoring query performance
 - **Langfuse Tracing**: Optional LLM observability with token/cost tracking
-- **Multi-Provider Support**: Works with Ollama, Claude, OpenAI via LangChain
+- **Multi-Provider Support**: Works with Ollama, Claude, OpenAI
+
+**Architecture**: Hexagonal Architecture (Ports & Adapters) with Clean Architecture principles.
+See [`CURRENT_ARCHITECTURE.md`](CURRENT_ARCHITECTURE.md) for detailed structure.
 
 ---
 
