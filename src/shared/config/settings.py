@@ -13,7 +13,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Project root directory
-PROJECT_ROOT = Path(__file__).parent.parent.parent
+# Path: src/shared/config/settings.py -> parent: config -> parent: shared -> parent: src -> parent: project_root
+PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 DOCUMENTS_DIR = DATA_DIR / "documents"
 VECTOR_DB_DIR = DATA_DIR / "vector_db"
@@ -38,6 +39,40 @@ class EmbeddingConfig(BaseModel):
         description="Embedding model from sentence-transformers"
     )
     dimension: int = Field(default=384, description="Embedding vector dimension")
+
+
+class VectorStoreConfig(BaseModel):
+    """Vector store configuration"""
+    provider: str = Field(
+        default="faiss",
+        description="Vector store provider: faiss, qdrant, pinecone, milvus"
+    )
+
+    # FAISS settings (local)
+    faiss_index_path: str = Field(default=str(VECTOR_DB_DIR / "faiss_index.index"))
+
+    # Qdrant settings
+    qdrant_host: str = Field(default="localhost")
+    qdrant_port: int = Field(default=6333)
+    qdrant_collection: str = Field(default="rag_documents")
+    qdrant_url: Optional[str] = Field(default=None, description="Qdrant Cloud URL")
+    qdrant_api_key: Optional[str] = Field(default=None, description="Qdrant Cloud API key")
+    qdrant_path: Optional[str] = Field(default=None, description="Local storage path for embedded Qdrant")
+
+    # Pinecone settings
+    pinecone_api_key: Optional[str] = Field(default=None, description="Pinecone API key")
+    pinecone_environment: str = Field(default="us-east-1", description="Pinecone environment/region")
+    pinecone_index: str = Field(default="rag-documents")
+    pinecone_cloud: str = Field(default="aws", description="Cloud provider: aws, gcp, azure")
+
+    # Milvus settings
+    milvus_host: str = Field(default="localhost")
+    milvus_port: int = Field(default=19530)
+    milvus_collection: str = Field(default="rag_documents")
+    milvus_user: str = Field(default="")
+    milvus_password: str = Field(default="")
+    milvus_index_type: str = Field(default="IVF_FLAT", description="Index type: IVF_FLAT, IVF_SQ8, HNSW, etc.")
+    milvus_metric: str = Field(default="COSINE", description="Distance metric: COSINE, L2, IP")
 
 
 class RAGConfig(BaseModel):
@@ -117,6 +152,7 @@ class Settings(BaseSettings):
     # Component configs
     llm: LLMConfig = Field(default_factory=LLMConfig)
     embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
+    vector_store: VectorStoreConfig = Field(default_factory=VectorStoreConfig)
     rag: RAGConfig = Field(default_factory=RAGConfig)
     api: APIConfig = Field(default_factory=APIConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
@@ -151,6 +187,26 @@ class Settings(BaseSettings):
 
         if os.getenv("EMBEDDING_MODEL"):
             self.embedding.model_name = os.getenv("EMBEDDING_MODEL")
+
+        # Vector store configuration
+        if os.getenv("VECTOR_STORE_PROVIDER"):
+            self.vector_store.provider = os.getenv("VECTOR_STORE_PROVIDER")
+        if os.getenv("QDRANT_HOST"):
+            self.vector_store.qdrant_host = os.getenv("QDRANT_HOST")
+        if os.getenv("QDRANT_PORT"):
+            self.vector_store.qdrant_port = int(os.getenv("QDRANT_PORT"))
+        if os.getenv("QDRANT_URL"):
+            self.vector_store.qdrant_url = os.getenv("QDRANT_URL")
+        if os.getenv("QDRANT_API_KEY"):
+            self.vector_store.qdrant_api_key = os.getenv("QDRANT_API_KEY")
+        if os.getenv("PINECONE_API_KEY"):
+            self.vector_store.pinecone_api_key = os.getenv("PINECONE_API_KEY")
+        if os.getenv("PINECONE_ENVIRONMENT"):
+            self.vector_store.pinecone_environment = os.getenv("PINECONE_ENVIRONMENT")
+        if os.getenv("MILVUS_HOST"):
+            self.vector_store.milvus_host = os.getenv("MILVUS_HOST")
+        if os.getenv("MILVUS_PORT"):
+            self.vector_store.milvus_port = int(os.getenv("MILVUS_PORT"))
 
         if os.getenv("CHUNK_SIZE"):
             self.rag.chunk_size = int(os.getenv("CHUNK_SIZE"))

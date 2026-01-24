@@ -45,6 +45,11 @@ faiss-cpu>=1.8,<1.9
 rank-bm25>=0.2.2,<0.3  # BM25 for hybrid search
 # Note: sentence-transformers includes cross-encoder support
 
+# Vector Database Clients (optional - install as needed)
+qdrant-client>=1.7.0,<2.0  # Qdrant vector database
+pinecone-client>=3.0.0,<4.0  # Pinecone managed vector DB
+pymilvus>=2.3.0,<3.0  # Milvus highly scalable vector DB
+
 # =========================
 # Document Processing
 # =========================

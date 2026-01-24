@@ -7,7 +7,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 import tiktoken
 from src.shared.logging.logger import get_logger
 from src.shared.config.settings import settings
-from src.infrastructure.document_processing.loader import Document
+from src.infrastructure.document_processing.loaders.loader import Document
 
 logger = get_logger(__name__)
 

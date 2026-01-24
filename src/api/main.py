@@ -22,23 +22,24 @@ import time
 
 from src.presentation.api.v1.schemas.models import QueryRequest, QueryResponse, HealthResponse, IndexStatus
 from src.infrastructure.adapters.embeddings.service import EmbeddingService
-from src.infrastructure.adapters.vector_stores.stores.faiss import FAISSVectorStore
+from src.infrastructure.adapters.vector_stores.factory import create_vector_store
 from src.infrastructure.adapters.llm.providers.client import LLMClient
 from src.application.use_cases.rag.pipeline import RAGPipeline
-from src.infrastructure.document_processing.loader import DocumentLoader
-from src.infrastructure.document_processing.chunker import DocumentChunker
-from src.infrastructure.adapters.cache.semantic_cache import SemanticCache
-from src.infrastructure.observability.metrics import metrics
-from src.infrastructure.observability.tracer import tracer
+from src.infrastructure.document_processing.loaders.loader import DocumentLoader
+from src.infrastructure.document_processing.loaders.chunker import DocumentChunker
+from src.infrastructure.adapters.cache.caching.semantic_cache import SemanticCache
+from src.integrations.observability.metrics import metrics
+from src.integrations.observability.tracer import tracer
 from src.shared.logging.logger import get_logger
 from src.infrastructure.question_generation.generator import QuestionGenerator
 from src.shared.config.settings import settings, DOCUMENTS_DIR
+from src.domain.interfaces.protocols import VectorStore
 
 logger = get_logger(__name__)
 
 # Global instances
 embedding_service: EmbeddingService = None
-vector_store: FAISSVectorStore = None
+vector_store: VectorStore = None
 llm_client: LLMClient = None
 rag_pipeline: RAGPipeline = None
 cache: SemanticCache = None
@@ -55,14 +56,37 @@ async def lifespan(app: FastAPI):
     try:
         # Initialize services
         embedding_service = EmbeddingService()
-        vector_store = FAISSVectorStore(dimension=embedding_service.dimension)
+
+        # Create vector store based on configuration
+        vector_store = create_vector_store(
+            store_type=settings.vector_store.provider,
+            embedding_dim=embedding_service.dimension,
+            # Qdrant config
+            host=settings.vector_store.qdrant_host,
+            port=settings.vector_store.qdrant_port,
+            url=settings.vector_store.qdrant_url,
+            api_key=settings.vector_store.qdrant_api_key,
+            collection_name=settings.vector_store.qdrant_collection,
+            # Pinecone config
+            index_name=settings.vector_store.pinecone_index,
+            environment=settings.vector_store.pinecone_environment,
+            cloud=settings.vector_store.pinecone_cloud,
+            # Milvus config
+            user=settings.vector_store.milvus_user,
+            password=settings.vector_store.milvus_password,
+        )
+
         llm_client = LLMClient()
 
-        # Try to load existing index
-        if vector_store.load():
-            logger.info(f"Loaded existing vector store with {vector_store.size} documents")
+        # Try to load existing index (for FAISS)
+        if settings.vector_store.provider == "faiss":
+            if vector_store.load():
+                logger.info(f"Loaded existing vector store with {vector_store.size} documents")
+            else:
+                logger.info("No existing vector store found. Please index documents.")
         else:
-            logger.info("No existing vector store found. Please index documents.")
+            # For cloud vector stores, just log the size
+            logger.info(f"Connected to {settings.vector_store.provider} with {vector_store.size} documents")
 
         # Initialize RAG pipeline with advanced features
         rag_pipeline = RAGPipeline(
@@ -191,12 +215,23 @@ async def query(request: QueryRequest):
                     include_sources=request.include_sources
                 )
 
-            # Store in cache (if enabled)
+            # Store in cache (if enabled) - but skip caching if no relevant information found
             if cache and settings.cache.enabled:
-                try:
-                    cache.set(request.question, context_hash, result)
-                except Exception as e:
-                    logger.warning(f"Cache set failed: {e}")
+                # Check if the answer indicates no information was found
+                answer = result.get("answer", "").lower()
+                has_information = (
+                    not answer.startswith("i don't have information") and
+                    not answer.startswith("i couldn't find relevant information")
+                )
+
+                if has_information:
+                    try:
+                        cache.set(request.question, context_hash, result)
+                        logger.info("Response cached successfully")
+                    except Exception as e:
+                        logger.warning(f"Cache set failed: {e}")
+                else:
+                    logger.info("Skipping cache - no relevant information found in RAG")
         else:
             result = cached_response
 
@@ -266,8 +301,9 @@ async def index_documents():
 
         logger.info(f"Created {len(all_chunks)} chunks")
 
-        # Extract text content from Document objects for embedding
+        # Extract text content and metadata from Document objects
         chunk_texts = [chunk.content for chunk in all_chunks]
+        chunk_metadatas = [chunk.metadata for chunk in all_chunks]
 
         # Generate embeddings
         embeddings = embedding_service.embed_batch(
@@ -278,8 +314,9 @@ async def index_documents():
         # Clear existing index and add new documents
         vector_store.clear()
         vector_store.add_documents(
-            documents=all_chunks,
-            embeddings=embeddings
+            documents=chunk_texts,
+            embeddings=embeddings,
+            metadatas=chunk_metadatas
         )
 
         # Save index
@@ -287,9 +324,10 @@ async def index_documents():
 
         # Generate suggested questions from indexed documents using LLM
         # Questions will be cached in Redis automatically
+        filenames = list(set(meta.get("filename", "") for meta in chunk_metadatas))
         questions = question_generator.generate_questions_from_documents(
             chunk_texts=chunk_texts[:100],  # Sample first 100 chunks
-            filenames=list(set(chunk.metadata.get("filename", "") for chunk in all_chunks))
+            filenames=filenames
         )
 
         logger.info(f"Generated {len(questions)} sample questions (cached in Redis)")
@@ -486,15 +524,26 @@ Type 'help' or 'hi' to see what I can do!"""
                 yield json.dumps({"type": "confidence", "data": confidence}) + "\n"
                 yield json.dumps({"type": "done"}) + "\n"
 
-                # Cache the response for future similar queries
-                cache_data = {
-                    "answer": full_answer,
-                    "sources": sources,
-                    "confidence": confidence,
-                    "num_sources": len(sources)
-                }
-                cache.set(request.question, context_hash, cache_data)
-                metrics.track_cache("set", "success")
+                # Cache the response for future similar queries - but skip if no relevant information
+                answer_lower = full_answer.lower()
+                has_information = (
+                    not answer_lower.startswith("i don't have information") and
+                    not answer_lower.startswith("i couldn't find relevant information")
+                )
+
+                if has_information:
+                    cache_data = {
+                        "answer": full_answer,
+                        "sources": sources,
+                        "confidence": confidence,
+                        "num_sources": len(sources)
+                    }
+                    cache.set(request.question, context_hash, cache_data)
+                    metrics.track_cache("set", "success")
+                    logger.info("Response cached successfully")
+                else:
+                    logger.info("Skipping cache - no relevant information found in RAG")
+                    metrics.track_cache("skip", "no_information")
 
                 # Track overall query success
                 total_time = time.time() - query_start_time

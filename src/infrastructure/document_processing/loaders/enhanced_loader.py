@@ -12,7 +12,7 @@ from pypdf import PdfReader
 from PIL import Image
 from docx import Document as DocxDocument
 
-from src.infrastructure.document_processing.loader import DocumentLoader, Document
+from src.infrastructure.document_processing.loaders.loader import DocumentLoader, Document
 from src.shared.logging.logger import get_logger
 
 logger = get_logger(__name__)

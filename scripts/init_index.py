@@ -9,10 +9,10 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from src.infrastructure.adapters.document_processing.loader import DocumentLoader
-from src.infrastructure.adapters.document_processing.chunker import DocumentChunker
+from src.infrastructure.document_processing.loaders.loader import DocumentLoader
+from src.infrastructure.document_processing.loaders.chunker import DocumentChunker
 from src.infrastructure.adapters.embeddings.service import EmbeddingService
-from src.infrastructure.adapters.vector_search.stores.faiss import FAISSVectorStore
+from src.infrastructure.adapters.vector_stores.factory import create_vector_store
 from src.shared.config.settings import settings, DOCUMENTS_DIR
 from src.shared.logging.logger import get_logger
 
@@ -34,7 +34,25 @@ def main():
     # Initialize services
     logger.info("Initializing services...")
     embedding_service = EmbeddingService()
-    vector_store = FAISSVectorStore(dimension=embedding_service.dimension)
+
+    logger.info(f"Using vector store: {settings.vector_store.provider}")
+    vector_store = create_vector_store(
+        store_type=settings.vector_store.provider,
+        embedding_dim=embedding_service.dimension,
+        # Qdrant config
+        host=settings.vector_store.qdrant_host,
+        port=settings.vector_store.qdrant_port,
+        url=settings.vector_store.qdrant_url,
+        api_key=settings.vector_store.qdrant_api_key,
+        collection_name=settings.vector_store.qdrant_collection,
+        # Pinecone config
+        index_name=settings.vector_store.pinecone_index,
+        environment=settings.vector_store.pinecone_environment,
+        cloud=settings.vector_store.pinecone_cloud,
+        # Milvus config
+        user=settings.vector_store.milvus_user,
+        password=settings.vector_store.milvus_password,
+    )
 
     # Load documents
     logger.info(f"Loading documents from: {DOCUMENTS_DIR}")
