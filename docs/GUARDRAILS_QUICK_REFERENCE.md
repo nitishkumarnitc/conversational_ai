@@ -12,10 +12,10 @@ Your RAG system has **excellent monitoring and validation code**, but **critical
 
 | Component | Status | Location |
 |-----------|--------|----------|
-| Pydantic input validation | ✅ Good | `src/api/models.py` |
-| Token budget management | ✅ Excellent | `src/rag/context_manager.py` |
+| Pydantic input validation | ✅ Good | `src/api/schemas/models.py` |
+| Token budget management | ✅ Excellent | `src/features/rag/context_manager.py` |
 | Error handling | ✅ Good | Throughout codebase |
-| Prometheus monitoring | ✅ Excellent | `src/observability/metrics.py` |
+| Prometheus monitoring | ✅ Excellent | `src/integrations/observability/metrics.py` |
 | Hallucination validators | ⚠️ **Not integrated** | `src/evaluation/validators.py` |
 | Environment variables | ✅ Good | `.env` setup |
 
@@ -92,7 +92,7 @@ app.add_middleware(
 
 ### 2. Add Input Size Limits (10 minutes)
 
-**File:** `src/api/models.py`
+**File:** `src/api/schemas/models.py`
 
 ```python
 class QueryRequest(BaseModel):
@@ -119,7 +119,7 @@ async def add_security_headers(request: Request, call_next):
 
 ### 4. Integrate Existing Validators (30 minutes)
 
-**File:** `src/rag/pipeline.py`
+**File:** `src/features/rag/pipeline.py`
 
 ```python
 from src.evaluation.validators import AnswerValidator

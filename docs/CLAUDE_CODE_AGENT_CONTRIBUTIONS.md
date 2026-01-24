@@ -111,11 +111,11 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
 2. **Feature Analysis Results:**
 
    **✅ Fully Implemented (5/15):**
-   - Hybrid search (BM25 + semantic with RRF) - `src/retrieval/hybrid_search.py` (258 lines)
-   - Cross-encoder re-ranking - `src/retrieval/reranker.py` (278 lines)
-   - Query enhancement (HyDE/Expansion/Multi-query) - `src/retrieval/query_enhancer.py`
+   - Hybrid search (BM25 + semantic with RRF) - `src/features/vector_search/hybrid_search.py` (258 lines)
+   - Cross-encoder re-ranking - `src/features/vector_search/reranker.py` (278 lines)
+   - Query enhancement (HyDE/Expansion/Multi-query) - `src/features/vector_search/query_enhancer.py`
    - Evaluation framework with metrics - `src/evaluation/` (4 files, 31 test cases)
-   - Context window management - `src/rag/context_manager.py` (392 lines)
+   - Context window management - `src/features/rag/context_manager.py` (392 lines)
 
    **🟡 Partially Implemented (3/15):**
    - Multi-modal support (image extraction only, no vision understanding)
@@ -148,8 +148,8 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
 1. **Found Existing Implementation:**
    - Discovered `/query/stream` endpoint already fully implemented
    - Found streaming in `src/api/main.py` (lines 310-467)
-   - Found LLM streaming in `src/rag/llm_client.py` (line 139)
-   - Found UI integration in `src/ui/streamlit_app.py` (lines 100-128)
+   - Found LLM streaming in `src/features/llm/providers/client.py` (line 139)
+   - Found UI integration in `src/ui/app.py` (lines 100-128)
    - **Realization:** Streaming was already production-ready!
 
 2. **Created Comprehensive Test Suite:**
@@ -193,7 +193,7 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
    - **Root Cause:** Document object `__repr__()` showed metadata, not content
    - **Impact:** All queries returned "I don't have information..." despite content existing
    - **Fix Applied:** Extract `.content` attribute from Document objects
-   - **File Modified:** `src/rag/pipeline.py` lines 398-417
+   - **File Modified:** `src/features/rag/pipeline.py` lines 398-417
    ```python
    # Get document content
    document = doc.get('document')
@@ -215,7 +215,7 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
    - Added `MAX_QUESTION_LENGTH` environment variable
    - Integrated settings into API initialization
    - **Files Modified:**
-     - `src/config/settings.py` (added QuestionGeneratorConfig)
+     - `src/core/config/settings.py` (added QuestionGeneratorConfig)
      - `.env` (added MAX_QUESTION_LENGTH=200)
      - `src/api/main.py` (integrated settings)
 
@@ -223,7 +223,7 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
    - Added `llm_provider` field to health response
    - Fixed "UNKNOWN" provider issue in metrics dashboard
    - **Files Modified:**
-     - `src/api/models.py` (added llm_provider to HealthResponse)
+     - `src/api/schemas/models.py` (added llm_provider to HealthResponse)
      - `src/api/main.py` (return settings.llm.provider)
 
 6. **Cleaned Up Question Generator:**
@@ -405,10 +405,10 @@ Claude Code Agent is Anthropic's official CLI tool that provides:
 ## 📝 Transparency Notes
 
 ### What Was NOT Done by AI:
-- Core RAG pipeline architecture (`src/rag/pipeline.py`)
-- LLM client implementation (`src/rag/llm_client.py`)
-- Vector store operations (`src/vector_store/faiss_store.py`)
-- Embedding service (`src/embeddings/embedding_service.py`)
+- Core RAG pipeline architecture (`src/features/rag/pipeline.py`)
+- LLM client implementation (`src/features/llm/providers/client.py`)
+- Vector store operations (`src/features/vector_search/stores/faiss.py`)
+- Embedding service (`src/features/embeddings/service.py`)
 - Advanced retrieval features (hybrid search, re-ranking, query enhancement)
 - Docker configuration and infrastructure setup
 - Observability and monitoring setup

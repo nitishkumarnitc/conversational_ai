@@ -18,49 +18,81 @@
 ```
 conversestional_ai/
 ├── src/
-│   ├── api/                    # FastAPI application
-│   │   ├── main.py            # API server & endpoints
-│   │   └── models.py          # Pydantic request/response models
-│   ├── rag/                    # RAG pipeline components
-│   │   ├── pipeline.py        # Main RAG orchestration
-│   │   └── llm_client.py      # LLM provider abstraction
-│   ├── embeddings/            # Embedding generation
-│   │   └── embedding_service.py
-│   ├── vector_store/          # Vector database
-│   │   └── faiss_store.py
-│   ├── document_processing/   # Document handling
-│   │   ├── loader.py          # Document loading
-│   │   ├── chunker.py         # Basic chunking
-│   │   ├── context_aware_chunker.py  # Semantic chunking
-│   │   └── enhanced_loader.py # Multi-modal loading
-│   ├── cache/                 # Caching layer
-│   │   └── semantic_cache.py  # Redis semantic cache
-│   ├── observability/         # Monitoring
-│   │   ├── metrics.py         # Prometheus metrics
-│   │   └── langfuse_tracer.py # LangFuse tracing
-│   ├── config/                # Configuration
-│   │   └── settings.py        # Pydantic settings
-│   ├── utils/                 # Utilities
-│   │   └── logger.py          # Logging setup
-│   └── ui/                    # Web interface
-│       └── streamlit_app.py   # Streamlit UI
+│   ├── core/                          # Core domain and shared components
+│   │   ├── domain/                    # Domain models and protocols
+│   │   │   └── protocols.py           # Abstract interfaces
+│   │   ├── shared/                    # Shared utilities
+│   │   │   └── logger.py              # Centralized logging
+│   │   └── config/                    # Configuration management
+│   │       └── settings.py            # Pydantic settings
+│   │
+│   ├── features/                      # Feature modules (plugin architecture)
+│   │   ├── document_processing/       # Document loading and parsing
+│   │   │   ├── loader.py
+│   │   │   ├── chunker.py
+│   │   │   ├── context_aware_chunker.py
+│   │   │   └── enhanced_loader.py
+│   │   ├── embeddings/                # Embedding generation
+│   │   │   ├── service.py
+│   │   │   └── providers/             # Embedding provider plugins
+│   │   ├── vector_search/             # Vector similarity search
+│   │   │   ├── stores/                # Vector store implementations
+│   │   │   │   └── faiss.py
+│   │   │   └── hybrid_search.py
+│   │   ├── llm/                       # LLM interaction
+│   │   │   └── providers/             # LLM provider plugins
+│   │   │       └── client.py
+│   │   ├── rag/                       # RAG pipeline orchestration
+│   │   │   └── pipeline.py
+│   │   ├── caching/                   # Semantic caching
+│   │   │   └── semantic_cache.py
+│   │   └── question_generation/       # Dynamic question generation
+│   │       └── generator.py
+│   │
+│   ├── integrations/                  # External service integrations
+│   │   └── observability/             # Metrics and tracing
+│   │       ├── metrics.py
+│   │       └── tracer.py
+│   │
+│   ├── api/                           # FastAPI REST API
+│   │   ├── main.py
+│   │   ├── routes/
+│   │   └── schemas/
+│   │       └── models.py
+│   │
+│   ├── ui/                            # Streamlit web interface
+│   │   └── app.py
+│   │
+│   └── evaluation/                    # Evaluation framework
+│       └── evaluator.py
+│
 ├── tests/                     # Test suites
 │   ├── unit/                  # Unit tests
 │   └── integration/           # Integration tests
 ├── data/                      # Data storage
 │   ├── documents/             # Source documents
 │   └── vector_db/             # FAISS index & metadata
-├── monitoring/                # Monitoring config
-│   └── prometheus.yml
+├── config/                    # External configuration
+│   ├── clickhouse/            # ClickHouse config
+│   └── prometheus.yml         # Prometheus config
 ├── docs/                      # Documentation
 │   ├── HLD.md                 # High-level design
 │   ├── LLD.md                 # Low-level design (this file)
-│   └── OBSERVABILITY_GUIDE.md
+│   └── *.md                   # Feature-specific guides
+├── scripts/                   # Utility scripts
+│   ├── init_index.py          # Document indexing
+│   └── run_evaluation.py      # Evaluation runner
 ├── docker-compose.yml         # Container orchestration
 ├── Dockerfile                 # Container image
 ├── requirements.txt           # Python dependencies
 └── .env                       # Environment variables
 ```
+
+**Architecture Principles:**
+- **Feature-Based**: Each feature is self-contained (document_processing, embeddings, llm, etc.)
+- **Plugin Architecture**: Easy to add new providers (stores/, providers/ subdirectories)
+- **Clean Architecture**: Core domain → Features → Integrations → API/UI layers
+- **Dependency Inversion**: Features depend on protocols (abstractions), not concrete implementations
 
 ---
 
@@ -416,7 +448,7 @@ User    API         RAGPipeline    LLMClient
 ### 4.1 API Request/Response Models
 
 ```python
-# src/api/models.py
+# src/api/schemas/models.py
 
 from pydantic import BaseModel, Field
 from typing import List, Optional, Union
@@ -462,7 +494,7 @@ class IndexStatus(BaseModel):
 ### 4.2 Document Models
 
 ```python
-# src/document_processing/models.py
+# src/features/document_processing/models.py
 
 from dataclasses import dataclass
 from typing import Dict, Any, Optional
@@ -487,7 +519,7 @@ class ImageContext:
 ### 4.3 Configuration Models
 
 ```python
-# src/config/settings.py (excerpt)
+# src/core/config/settings.py (excerpt)
 
 from pydantic import BaseModel, Field
 from typing import Dict, List, Optional

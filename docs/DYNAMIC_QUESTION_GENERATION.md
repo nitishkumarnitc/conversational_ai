@@ -112,7 +112,7 @@ async def get_suggested_questions():
         return {"questions": default_questions}
 ```
 
-#### 3. `src/ui/streamlit_app.py`
+#### 3. `src/ui/app.py`
 **Changes:**
 - **Lines 155-164:** New `get_suggested_questions()` function
 - **Lines 167-184:** Updated `generate_sample_questions()` to fetch dynamically

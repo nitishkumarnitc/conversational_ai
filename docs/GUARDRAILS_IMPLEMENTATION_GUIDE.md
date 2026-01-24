@@ -21,12 +21,12 @@
 
 | Guardrail | Status | Location | Quality |
 |-----------|--------|----------|---------|
-| **Input validation (Pydantic)** | ✅ Implemented | `src/api/models.py` | Good |
-| **Token budget management** | ✅ Implemented | `src/rag/context_manager.py` | Excellent |
+| **Input validation (Pydantic)** | ✅ Implemented | `src/api/schemas/models.py` | Good |
+| **Token budget management** | ✅ Implemented | `src/features/rag/context_manager.py` | Excellent |
 | **Error handling** | ✅ Implemented | Throughout | Good |
-| **Monitoring (Prometheus)** | ✅ Implemented | `src/observability/metrics.py` | Excellent |
+| **Monitoring (Prometheus)** | ✅ Implemented | `src/integrations/observability/metrics.py` | Excellent |
 | **Hallucination validators** | ⚠️ Exists but not used | `src/evaluation/validators.py` | Excellent (not integrated!) |
-| **API key protection** | ✅ Implemented | `src/config/settings.py` | Good |
+| **API key protection** | ✅ Implemented | `src/core/config/settings.py` | Good |
 
 ### ❌ What's Missing (Critical Gaps)
 
@@ -673,7 +673,7 @@ app.add_middleware(
 )
 ```
 
-**Configuration:** `src/config/settings.py`
+**Configuration:** `src/core/config/settings.py`
 
 ```python
 class APIConfig(BaseModel):
@@ -916,7 +916,7 @@ Answer the user's query based ONLY on the context provided above:"""
         return prompt
 ```
 
-**Integration:** `src/rag/pipeline.py`
+**Integration:** `src/features/rag/pipeline.py`
 
 ```python
 from src.security.prompt_injection_detector import PromptSandbox
@@ -1285,7 +1285,7 @@ Excellent validators exist (`src/evaluation/validators.py`) but NOT used in prod
 
 ### Solution: Integrate into Pipeline
 
-**Update:** `src/rag/pipeline.py`
+**Update:** `src/features/rag/pipeline.py`
 
 ```python
 from src.evaluation.validators import AnswerValidator
@@ -1396,7 +1396,7 @@ app.add_middleware(
 
 ## 9. Input Size Limits
 
-**Update:** `src/api/models.py`
+**Update:** `src/api/schemas/models.py`
 
 ```python
 from pydantic import Field, field_validator
@@ -1571,7 +1571,7 @@ def circuit_breaker(
     return decorator
 ```
 
-**Integration:** `src/rag/llm_client.py`
+**Integration:** `src/features/llm/providers/client.py`
 
 ```python
 from src.utils.circuit_breaker import circuit_breaker
@@ -1690,7 +1690,7 @@ def test_content_filtering():
 
 ## Monitoring Guardrails
 
-Add to `src/observability/metrics.py`:
+Add to `src/integrations/observability/metrics.py`:
 
 ```python
 # Security metrics

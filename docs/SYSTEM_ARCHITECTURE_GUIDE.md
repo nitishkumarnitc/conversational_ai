@@ -18,7 +18,7 @@ Your system is a **production-grade Conversational AI with advanced RAG (Retriev
 ### **Step 1: User Entry Points**
 Two ways users interact with your system:
 
-**Web UI (Streamlit)** → `src/ui/streamlit_app.py:1`
+**Web UI (Streamlit)** → `src/ui/app.py:1`
 - Chat interface on `http://localhost:8501`
 - Streaming responses with typing effect
 - Metrics dashboard
@@ -35,17 +35,17 @@ Two ways users interact with your system:
 ```
 User sends: "What are best practices for Python?"
     ↓
-Validation (Pydantic models) → src/api/models.py:1
+Validation (Pydantic models) → src/api/schemas/models.py:1
     ↓
-Greeting detection (is it "hello"?) → src/rag/pipeline.py:178
+Greeting detection (is it "hello"?) → src/features/rag/pipeline.py:178
     ↓ NO (it's a real question)
     ↓
-Semantic Cache Check → src/cache/semantic_cache.py:1
+Semantic Cache Check → src/features/caching/semantic_cache.py:1
 ```
 
 ---
 
-### **Step 3: Semantic Caching** → `src/cache/semantic_cache.py:46`
+### **Step 3: Semantic Caching** → `src/features/caching/semantic_cache.py:46`
 
 **How it works:**
 1. Embed the incoming question (384-dim vector)
@@ -62,13 +62,13 @@ Semantic Cache Check → src/cache/semantic_cache.py:1
 > For 10-1000x faster lookups, see **Redis Stack Vector Search** optimization:
 > - `docs/CACHE_COMPARISON.md` - Performance comparison
 > - `docs/REDIS_VECTOR_CACHE_UPGRADE.md` - Migration guide
-> - `src/cache/redis_vector_cache.py` - Optimized implementation
+> - `src/features/caching/redis_vector_cache.py` - Optimized implementation
 
 ---
 
 ### **Step 4: Advanced Retrieval (if cache miss)**
 
-#### **4A: Query Enhancement** → `src/retrieval/query_enhancer.py:1` *(Optional)*
+#### **4A: Query Enhancement** → `src/features/vector_search/query_enhancer.py:1` *(Optional)*
 
 Three techniques to improve retrieval:
 
@@ -103,7 +103,7 @@ Variations:
 
 ---
 
-#### **4B: Hybrid Search** → `src/retrieval/hybrid_search.py:1` *(Optional)*
+#### **4B: Hybrid Search** → `src/features/vector_search/hybrid_search.py:1` *(Optional)*
 
 Combines **two search methods:**
 
@@ -126,7 +126,7 @@ score = 0.7 × semantic_score + 0.3 × bm25_score
 
 ---
 
-#### **4C: Semantic Search Core** → `src/vector_store/faiss_store.py:58`
+#### **4C: Semantic Search Core** → `src/features/vector_search/stores/faiss.py:58`
 
 ```
 1. Embed query → 384-dim vector
@@ -150,7 +150,7 @@ score = 0.7 × semantic_score + 0.3 × bm25_score
 
 ---
 
-#### **4D: Cross-Encoder Re-Ranking** → `src/retrieval/reranker.py:1` *(Optional)*
+#### **4D: Cross-Encoder Re-Ranking** → `src/features/vector_search/reranker.py:1` *(Optional)*
 
 **Why?** Embedding models score query & document **separately**, missing interactions.
 
@@ -171,7 +171,7 @@ For each (query, document) pair:
 
 ---
 
-### **Step 5: Context Building** → `src/rag/context_manager.py:1`
+### **Step 5: Context Building** → `src/features/rag/context_manager.py:1`
 
 **Token Budget Management:**
 ```
@@ -200,7 +200,7 @@ PEP 8 style guide recommends...
 
 ---
 
-### **Step 6: LLM Generation** → `src/rag/llm_client.py:1`
+### **Step 6: LLM Generation** → `src/features/llm/providers/client.py:1`
 
 **Prompt Structure:**
 ```
@@ -213,9 +213,9 @@ User: What are Python best practices?
 ```
 
 **LLM Providers (factory pattern):**
-- **Anthropic**: Claude 3.5 Sonnet → `src/rag/llm_client.py:41`
-- **OpenAI**: GPT-4o → `src/rag/llm_client.py:52`
-- **Ollama**: Llama 3.2 (local) → `src/rag/llm_client.py:62`
+- **Anthropic**: Claude 3.5 Sonnet → `src/features/llm/providers/client.py:41`
+- **OpenAI**: GPT-4o → `src/features/llm/providers/client.py:52`
+- **Ollama**: Llama 3.2 (local) → `src/features/llm/providers/client.py:62`
 
 **Streaming:**
 ```python
@@ -225,7 +225,7 @@ for chunk in llm_client.generate_stream(prompt):
 
 ---
 
-### **Step 7: Post-Processing** → `src/rag/pipeline.py:294`
+### **Step 7: Post-Processing** → `src/features/rag/pipeline.py:294`
 
 **Confidence Assessment:**
 ```python
@@ -248,7 +248,7 @@ else:
 
 ---
 
-### **Step 8: Caching Response** → `src/cache/semantic_cache.py:73`
+### **Step 8: Caching Response** → `src/features/caching/semantic_cache.py:73`
 
 Store in Redis for 1 hour:
 ```python
@@ -293,39 +293,39 @@ Next identical/similar query → **Instant response!**
 
 ## 🏗️ SYSTEM COMPONENTS MAP
 
-### **1. Configuration Layer** → `src/config/settings.py:1`
+### **1. Configuration Layer** → `src/core/config/settings.py:1`
 All settings loaded from `.env` file using Pydantic
 
 ### **2. API Layer** → `src/api/main.py:1`
 FastAPI server with 8 endpoints + Prometheus metrics
 
-### **3. RAG Pipeline** → `src/rag/pipeline.py:1`
+### **3. RAG Pipeline** → `src/features/rag/pipeline.py:1`
 Orchestrates the entire flow (Steps 2-9 above)
 
 ### **4. Retrieval System**
-- **Hybrid Search** → `src/retrieval/hybrid_search.py:1`
-- **Re-Ranker** → `src/retrieval/reranker.py:1`
-- **Query Enhancer** → `src/retrieval/query_enhancer.py:1`
+- **Hybrid Search** → `src/features/vector_search/hybrid_search.py:1`
+- **Re-Ranker** → `src/features/vector_search/reranker.py:1`
+- **Query Enhancer** → `src/features/vector_search/query_enhancer.py:1`
 
-### **5. Vector Store** → `src/vector_store/faiss_store.py:1`
+### **5. Vector Store** → `src/features/vector_search/stores/faiss.py:1`
 FAISS index with 384-dim vectors
 
-### **6. Caching** → `src/cache/semantic_cache.py:1`
+### **6. Caching** → `src/features/caching/semantic_cache.py:1`
 Redis-based semantic cache
 
-### **7. Embeddings** → `src/embeddings/embedding_service.py:1`
+### **7. Embeddings** → `src/features/embeddings/service.py:1`
 Sentence transformers for vectorization
 
 ### **8. Document Processing**
-- **Loader** → `src/document_processing/loader.py:1`
-- **Chunker** → `src/document_processing/chunker.py:1`
+- **Loader** → `src/features/document_processing/loader.py:1`
+- **Chunker** → `src/features/document_processing/chunker.py:1`
 
-### **9. LLM Interface** → `src/rag/llm_client.py:1`
+### **9. LLM Interface** → `src/features/llm/providers/client.py:1`
 Unified client for 3 providers
 
 ### **10. Observability**
-- **Metrics** → `src/observability/metrics.py:1` (Prometheus)
-- **Tracing** → `src/observability/langfuse_tracer.py:1` (LangFuse)
+- **Metrics** → `src/integrations/observability/metrics.py:1` (Prometheus)
+- **Tracing** → `src/integrations/observability/langfuse_tracer.py:1` (LangFuse)
 
 ### **11. Evaluation** → `src/evaluation/`
 - RAGAS metrics (faithfulness, relevance)
@@ -405,7 +405,7 @@ ENABLE_QUERY_ENHANCEMENT=true
               │
               ▼
 ┌─────────────────────────────────────────────────────────┐
-│  RAG Pipeline Orchestrator (src/rag/pipeline.py)        │
+│  RAG Pipeline Orchestrator (src/features/rag/pipeline.py)        │
 ├─────────────────────────────────────────────────────────┤
 │  1. Greeting Detection                                  │
 │  2. Cache Lookup                                        │
@@ -448,7 +448,7 @@ User → Streamlit/API → FastAPI Endpoint
 
 **Files involved:**
 - `src/api/main.py:89-120` - Endpoint handlers
-- `src/api/models.py:1-50` - Request/response models
+- `src/api/schemas/models.py:1-50` - Request/response models
 
 ---
 
@@ -469,9 +469,9 @@ RAGPipeline.process_query()
 ```
 
 **Files involved:**
-- `src/rag/pipeline.py:178-195` - Greeting detection
-- `src/cache/semantic_cache.py:46-72` - Cache lookup
-- `src/embeddings/embedding_service.py:35-55` - Query embedding
+- `src/features/rag/pipeline.py:178-195` - Greeting detection
+- `src/features/caching/semantic_cache.py:46-72` - Cache lookup
+- `src/features/embeddings/service.py:35-55` - Query embedding
 
 ---
 
@@ -496,7 +496,7 @@ QueryEnhancer.enhance()
 ```
 
 **Files involved:**
-- `src/retrieval/query_enhancer.py:50-150` - Enhancement strategies
+- `src/features/vector_search/query_enhancer.py:50-150` - Enhancement strategies
 
 ---
 
@@ -520,8 +520,8 @@ HybridRetriever.retrieve()
 ```
 
 **Files involved:**
-- `src/retrieval/hybrid_search.py:80-150` - Hybrid retrieval
-- `src/vector_store/faiss_store.py:58-85` - FAISS search
+- `src/features/vector_search/hybrid_search.py:80-150` - Hybrid retrieval
+- `src/features/vector_search/stores/faiss.py:58-85` - FAISS search
 
 **Algorithm:**
 ```python
@@ -547,7 +547,7 @@ CrossEncoderReranker.rerank()
 ```
 
 **Files involved:**
-- `src/retrieval/reranker.py:40-80` - Re-ranking logic
+- `src/features/vector_search/reranker.py:40-80` - Re-ranking logic
 
 **Model architecture:**
 ```
@@ -585,7 +585,7 @@ ContextManager.build_context()
 ```
 
 **Files involved:**
-- `src/rag/context_manager.py:50-120` - Token management
+- `src/features/rag/context_manager.py:50-120` - Token management
 
 **Token budget example:**
 ```
@@ -626,8 +626,8 @@ LLMClient.generate() / generate_stream()
 ```
 
 **Files involved:**
-- `src/rag/llm_client.py:80-150` - Generation logic
-- `src/observability/langfuse_tracer.py:50-100` - Tracing
+- `src/features/llm/providers/client.py:80-150` - Generation logic
+- `src/integrations/observability/langfuse_tracer.py:50-100` - Tracing
 
 **Prompt template:**
 ```

@@ -172,7 +172,7 @@ result = validator.validate(
 
 **Where validators are NOT used:** ❌
 - `src/api/main.py` - **Production API endpoints** ⚠️
-- `src/rag/pipeline.py` - **Main RAG pipeline** ⚠️
+- `src/features/rag/pipeline.py` - **Main RAG pipeline** ⚠️
 
 **Impact:**
 ```
@@ -245,7 +245,7 @@ Return answer immediately, validate in background.
 
 ### Step 1: Add Validator to RAG Pipeline (10 minutes)
 
-**File:** `src/rag/pipeline.py`
+**File:** `src/features/rag/pipeline.py`
 
 ```python
 # Add import at top
@@ -374,7 +374,7 @@ class RAGPipeline:
 
 ### Step 2: Add Configuration (5 minutes)
 
-**File:** `src/config/settings.py`
+**File:** `src/core/config/settings.py`
 
 ```python
 class RAGConfig(BaseModel):
@@ -412,7 +412,7 @@ ENABLE_HALLUCINATION_CHECK=false  # Set to true for high-stakes apps
 
 ### Step 3: Update API Response Model (5 minutes)
 
-**File:** `src/api/models.py`
+**File:** `src/api/schemas/models.py`
 
 ```python
 from typing import Optional, Dict, List
@@ -462,7 +462,7 @@ class QueryResponse(BaseModel):
 
 ### Step 4: Add Monitoring (10 minutes)
 
-**File:** `src/observability/metrics.py`
+**File:** `src/integrations/observability/metrics.py`
 
 ```python
 from prometheus_client import Counter, Histogram
@@ -784,13 +784,13 @@ alerts:
 | **Citation Verifier** | ✅ Implemented | ⭐⭐⭐⭐ | `src/evaluation/validators.py:209` |
 | **Hallucination Detector** | ✅ Implemented | ⭐⭐⭐⭐⭐ | `src/evaluation/validators.py:280` |
 | **Answer Validator** | ✅ Implemented | ⭐⭐⭐⭐⭐ | `src/evaluation/validators.py:395` |
-| **Production Integration** | ❌ **NOT DONE** | N/A | `src/rag/pipeline.py` |
+| **Production Integration** | ❌ **NOT DONE** | N/A | `src/features/rag/pipeline.py` |
 | **API Integration** | ❌ **NOT DONE** | N/A | `src/api/main.py` |
 | **Real-time Validation** | ❌ **NOT DONE** | N/A | Nowhere |
 
 ### What Should Be Done
 
-1. **Integrate validators into `src/rag/pipeline.py`** (30 min)
+1. **Integrate validators into `src/features/rag/pipeline.py`** (30 min)
 2. **Add configuration in `.env`** (5 min)
 3. **Update API response model** (5 min)
 4. **Add monitoring metrics** (10 min)

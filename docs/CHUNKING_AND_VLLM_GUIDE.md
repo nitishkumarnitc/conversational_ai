@@ -4,7 +4,7 @@
 
 ### What You Have Now
 
-**Location:** `src/document_processing/chunker.py`
+**Location:** `src/features/document_processing/chunker.py`
 
 **Currently Using:** ❌ **Basic RecursiveCharacterTextSplitter** (NOT context-aware)
 
@@ -53,7 +53,7 @@ Result: Chunks respect semantic boundaries when possible
 
 ### What You Already Have ✅
 
-**Location:** `src/document_processing/context_aware_chunker.py`
+**Location:** `src/features/document_processing/context_aware_chunker.py`
 
 **Status:** ⚠️ **Code exists but NOT integrated in production!**
 
@@ -200,7 +200,7 @@ chunker = ContextAwareChunker(
 
 #### **Step 2: Update Configuration** (5 min)
 
-**File:** `src/config/settings.py`
+**File:** `src/core/config/settings.py`
 
 ```python
 class RAGConfig(BaseModel):
@@ -304,7 +304,7 @@ Sentence 3: "JavaScript is also popular"  → Similarity: 0.45 (NEW TOPIC!)
 **Implementation:**
 
 ```python
-# File: src/document_processing/semantic_chunker.py
+# File: src/features/document_processing/semantic_chunker.py
 
 from typing import List
 import numpy as np
@@ -688,7 +688,7 @@ python -m vllm.entrypoints.openai.api_server \
 
 Good news: Your `LLMClient` already supports vLLM via OpenAI-compatible interface!
 
-**File:** `src/rag/llm_client.py`
+**File:** `src/features/llm/providers/client.py`
 
 vLLM uses OpenAI API format, so just point to vLLM server:
 
@@ -709,7 +709,7 @@ llm = create_llm(
 
 #### **Step 2: Update Configuration**
 
-**File:** `src/config/settings.py`
+**File:** `src/core/config/settings.py`
 
 ```python
 class LLMConfig(BaseModel):
@@ -741,7 +741,7 @@ LLM_MAX_TOKENS=2048
 
 #### **Step 3: Update LLM Factory**
 
-**File:** `src/rag/llm_client.py`
+**File:** `src/features/llm/providers/client.py`
 
 Add explicit vLLM provider (optional, for clarity):
 

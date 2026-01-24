@@ -14,7 +14,7 @@
 
 ### 1. **Langfuse Tracer Implementation**
 
-**File:** `src/observability/langfuse_tracer.py`
+**File:** `src/integrations/observability/langfuse_tracer.py`
 
 **What it contains:**
 - `LangfuseTracer` class for tracing
@@ -30,7 +30,7 @@
 
 ### 2. **Configuration**
 
-**File:** `src/config/settings.py` (Lines 102-107)
+**File:** `src/core/config/settings.py` (Lines 102-107)
 
 ```python
 class ObservabilityConfig(BaseModel):
@@ -117,8 +117,8 @@ from src.observability.langfuse_tracer import tracer
 | Component | Status | Location |
 |-----------|--------|----------|
 | **Docker services** | ✅ Ready | `docker-compose.yml` |
-| **Tracer class** | ✅ Complete | `src/observability/langfuse_tracer.py` |
-| **Configuration** | ✅ Ready | `src/config/settings.py` |
+| **Tracer class** | ✅ Complete | `src/integrations/observability/langfuse_tracer.py` |
+| **Configuration** | ✅ Ready | `src/core/config/settings.py` |
 | **Environment setup** | ✅ Documented | `.env.example` |
 | **API import** | ✅ Imported | `src/api/main.py:32` |
 

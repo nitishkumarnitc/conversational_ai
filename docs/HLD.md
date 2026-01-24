@@ -13,6 +13,22 @@ A production-grade Retrieval-Augmented Generation (RAG) system that enables inte
 - **Streaming**: Real-time token streaming for better UX
 - **Observability**: Prometheus metrics + LangFuse tracing
 - **Scalability**: Docker Compose orchestration, horizontal scaling ready
+- **Extensibility**: Feature-based plugin architecture for easy module addition
+
+### 1.3 Architecture Style
+The system follows **Clean Architecture** principles with a **Feature-Based Plugin System**:
+
+- **Domain-Driven Design**: Core domain models and protocols define contracts
+- **Dependency Inversion**: Features depend on abstractions (protocols), not implementations
+- **Plugin Architecture**: New providers (LLM, embeddings, vector stores) can be added without modifying core code
+- **Feature Isolation**: Each feature is self-contained with its own dependencies
+- **Separation of Concerns**: Core, features, integrations, and API layers are cleanly separated
+
+**Benefits**:
+- Easy to add new LLM providers (just implement `LLMProvider` protocol)
+- Easy to swap vector stores (FAISS → Pinecone → Weaviate)
+- Easy to add new features without affecting existing code
+- Clear ownership and testability of each module
 
 ---
 
@@ -122,9 +138,113 @@ A production-grade Retrieval-Augmented Generation (RAG) system that enables inte
 
 ---
 
-## 3. Component Architecture
+## 3. Code Structure
 
-### 3.1 Presentation Layer
+### 3.1 Directory Layout
+
+The codebase follows a **Feature-Based Architecture** with clear separation of concerns:
+
+```
+src/
+├── core/                          # Core domain and shared components
+│   ├── domain/                    # Domain models and protocols
+│   │   └── protocols.py           # Abstract interfaces (EmbeddingProvider, VectorStore, LLMProvider, CacheBackend)
+│   ├── shared/                    # Shared utilities
+│   │   └── logger.py              # Centralized logging
+│   └── config/                    # Configuration management
+│       └── settings.py            # Pydantic settings (env variables)
+│
+├── features/                      # Feature modules (plugin architecture)
+│   ├── document_processing/       # Document loading and parsing
+│   │   ├── loader.py
+│   │   ├── chunker.py
+│   │   ├── context_aware_chunker.py
+│   │   └── enhanced_loader.py
+│   ├── embeddings/                # Embedding generation
+│   │   ├── service.py
+│   │   └── providers/             # Future: OpenAI embeddings, Cohere, etc.
+│   ├── vector_search/             # Vector similarity search
+│   │   ├── stores/                # Vector store implementations
+│   │   │   ├── faiss.py
+│   │   │   └── ...                # Future: pinecone.py, weaviate.py, qdrant.py
+│   │   └── hybrid_search.py
+│   ├── llm/                       # LLM interaction
+│   │   └── providers/             # LLM provider plugins
+│   │       └── client.py          # Supports OpenAI, Anthropic, Ollama
+│   ├── rag/                       # RAG pipeline orchestration
+│   │   └── pipeline.py
+│   ├── caching/                   # Semantic caching
+│   │   └── semantic_cache.py      # Redis-based implementation
+│   └── question_generation/       # Dynamic question generation
+│       └── generator.py
+│
+├── integrations/                  # External service integrations
+│   └── observability/             # Metrics and tracing
+│       ├── metrics.py             # Prometheus metrics
+│       └── tracer.py              # LangFuse tracing
+│
+├── api/                           # FastAPI REST API
+│   ├── main.py                    # API server and endpoints
+│   ├── routes/                    # Route handlers (future separation)
+│   └── schemas/                   # Request/response models
+│       └── models.py
+│
+├── ui/                            # Streamlit web interface
+│   └── app.py
+│
+└── evaluation/                    # Evaluation framework
+    └── evaluator.py
+```
+
+### 3.2 Plugin Architecture
+
+The system uses **Protocol-Based Plugins** for easy extensibility:
+
+#### Adding a New Vector Store
+```python
+# src/features/vector_search/stores/pinecone_store.py
+from src.core.domain.protocols import VectorStore
+
+class PineconeVectorStore(VectorStore):
+    def search(self, query_embedding, top_k=5, similarity_threshold=None):
+        # Implementation using Pinecone SDK
+        pass
+```
+
+#### Adding a New LLM Provider
+```python
+# src/features/llm/providers/cohere_client.py
+from src.core.domain.protocols import LLMProvider
+
+class CohereProvider(LLMProvider):
+    def generate(self, prompt, system_prompt=None, temperature=0.7):
+        # Implementation using Cohere SDK
+        pass
+```
+
+#### Adding a New Feature
+```bash
+# Create feature directory
+mkdir -p src/features/my_new_feature
+touch src/features/my_new_feature/__init__.py
+
+# Implement feature
+# Use protocols from src/core/domain/protocols.py
+# Use shared logger from src/core/shared/logger.py
+# Access config from src/core/config/settings.py
+```
+
+**Key Benefits**:
+- **No core modification needed** - Just add new files
+- **Dependency injection** - Wire up plugins in main.py
+- **Easy testing** - Mock protocols in unit tests
+- **Clear contracts** - Protocols define expected behavior
+
+---
+
+## 4. Component Architecture
+
+### 4.1 Presentation Layer
 
 **Streamlit Web UI**
 - **Technology**: Streamlit 1.37+
@@ -137,7 +257,7 @@ A production-grade Retrieval-Augmented Generation (RAG) system that enables inte
   - Response time tracking
   - Source citation display
 
-### 3.2 API Layer
+### 4.2 API Layer
 
 **FastAPI Server**
 - **Technology**: FastAPI 0.111+
@@ -188,7 +308,7 @@ POST   /cache/clear    - Clear cache
    - Confidence assessment
    - Response caching
 
-### 3.4 Document Processing
+### 4.4 Document Processing
 
 **Document Loader**
 - Supported formats: PDF, TXT, DOCX, CSV
@@ -208,7 +328,7 @@ POST   /cache/clear    - Clear cache
 - Caption detection
 - Context preservation
 
-### 3.5 Vector Store
+### 4.5 Vector Store
 
 **FAISS Vector Store**
 - **Index Type**: Flat (exact search)
@@ -222,7 +342,7 @@ POST   /cache/clear    - Clear cache
 - **Batch processing**: Supported
 - **Caching**: Model cached in memory
 
-### 3.6 Caching Layer
+### 4.6 Caching Layer
 
 **Redis Semantic Cache**
 - **Technology**: Redis 8.0 Alpine
@@ -238,7 +358,7 @@ POST   /cache/clear    - Clear cache
 - Automatic expiration
 - Statistics tracking
 
-### 3.7 Observability
+### 4.7 Observability
 
 **Prometheus Metrics**
 - **Port**: 9090 (when using Docker)
@@ -260,9 +380,9 @@ POST   /cache/clear    - Clear cache
 
 ---
 
-## 4. Data Flow
+## 5. Data Flow
 
-### 4.1 Indexing Flow
+### 5.1 Indexing Flow
 
 ```
 User triggers indexing
@@ -298,7 +418,7 @@ FAISS Vector Store
 Return indexing statistics
 ```
 
-### 4.2 Query Flow
+### 5.2 Query Flow
 
 ```
 User submits query
@@ -366,9 +486,9 @@ Return to user
 
 ---
 
-## 5. Technology Stack
+## 6. Technology Stack
 
-### 5.1 Core Technologies
+### 6.1 Core Technologies
 
 | Layer | Technology | Version | Purpose |
 |-------|-----------|---------|---------|
@@ -408,9 +528,9 @@ Return to user
 
 ---
 
-## 6. Scalability & Performance
+## 7. Scalability & Performance
 
-### 6.1 Horizontal Scaling
+### 7.1 Horizontal Scaling
 
 **API Servers**:
 - Stateless design enables multiple replicas
@@ -466,9 +586,9 @@ spec:
 
 ---
 
-## 7. Security
+## 8. Security
 
-### 7.1 Authentication & Authorization
+### 8.1 Authentication & Authorization
 
 **API Security**:
 - API keys for LLM providers (env variables)
@@ -494,9 +614,9 @@ spec:
 
 ---
 
-## 8. Deployment Architecture
+## 9. Deployment Architecture
 
-### 8.1 Docker Compose (Development/Staging)
+### 9.1 Docker Compose (Development/Staging)
 
 ```yaml
 Services:
@@ -542,9 +662,9 @@ Volumes:
 
 ---
 
-## 9. Monitoring & Alerting
+## 10. Monitoring & Alerting
 
-### 9.1 Key Metrics
+### 10.1 Key Metrics
 
 **Application Metrics**:
 - Query throughput (req/sec)
@@ -572,15 +692,15 @@ Volumes:
 
 ---
 
-## 10. Future Enhancements
+## 11. Future Enhancements
 
-### 10.1 Short-term (Q1 2026)
+### 11.1 Short-term (Q1 2026)
 - [ ] Grafana dashboards
 - [ ] Kubernetes deployment manifests
 - [ ] Multi-modal embeddings (CLIP)
 - [ ] Advanced reranking
 
-### 10.2 Long-term (Q2+ 2026)
+### 11.2 Long-term (Q2+ 2026)
 - [ ] Vector database migration (Qdrant/Weaviate)
 - [ ] Multi-tenancy support
 - [ ] Advanced RAG (HyDE, query rewriting)
@@ -609,7 +729,7 @@ Volumes:
 - `.env` - Environment variables
 - `docker-compose.yml` - Service orchestration
 - `monitoring/prometheus.yml` - Metrics config
-- `src/config/settings.py` - Application config
+- `src/core/config/settings.py` - Application config
 
 ### 11.3 Contact & Support
 

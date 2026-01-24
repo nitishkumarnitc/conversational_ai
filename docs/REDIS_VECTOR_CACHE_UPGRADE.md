@@ -2,7 +2,7 @@
 
 ## Problem with Current Implementation
 
-The current `SemanticCache` implementation (`src/cache/semantic_cache.py`) has significant performance issues:
+The current `SemanticCache` implementation (`src/features/caching/semantic_cache.py`) has significant performance issues:
 
 ### Current Approach (Inefficient)
 ```python
@@ -349,7 +349,7 @@ print(stats)
 
 ### Prometheus Metrics
 
-Add to `src/observability/metrics.py`:
+Add to `src/integrations/observability/metrics.py`:
 ```python
 # Cache lookup duration
 cache_lookup_duration = Histogram(
