@@ -89,9 +89,9 @@ conversestional_ai/
 ```
 
 **Architecture Principles:**
-- **Feature-Based**: Each feature is self-contained (document_processing, embeddings, llm, etc.)
-- **Plugin Architecture**: Easy to add new providers (stores/, providers/ subdirectories)
-- **Clean Architecture**: Core domain → Features → Integrations → API/UI layers
+- **Feature-Based**: Each feature is self-contained with clear boundaries
+- **Plugin Architecture**: New providers can be added via stores/ and providers/ subdirectories
+- **Clean Architecture**: Organized in layers - Core domain → Features → Integrations → API/UI
 - **Dependency Inversion**: Features depend on protocols (abstractions), not concrete implementations
 
 ---

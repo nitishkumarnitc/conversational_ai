@@ -25,10 +25,10 @@ The system follows **Clean Architecture** principles with a **Feature-Based Plug
 - **Separation of Concerns**: Core, features, integrations, and API layers are cleanly separated
 
 **Benefits**:
-- Easy to add new LLM providers (just implement `LLMProvider` protocol)
-- Easy to swap vector stores (FAISS → Pinecone → Weaviate)
-- Easy to add new features without affecting existing code
-- Clear ownership and testability of each module
+- Add new LLM providers by implementing the `LLMProvider` protocol
+- Swap vector stores (e.g., FAISS, Pinecone, Weaviate) without code changes
+- Extend functionality without modifying existing modules
+- Clear ownership and testability of each component
 
 ---
 
@@ -228,17 +228,17 @@ class CohereProvider(LLMProvider):
 mkdir -p src/features/my_new_feature
 touch src/features/my_new_feature/__init__.py
 
-# Implement feature
-# Use protocols from src/core/domain/protocols.py
-# Use shared logger from src/core/shared/logger.py
-# Access config from src/core/config/settings.py
+# Implement feature using existing patterns:
+# - Import protocols from src/core/domain/protocols.py
+# - Import logger from src/core/shared/logger.py
+# - Import config from src/core/config/settings.py
 ```
 
-**Key Benefits**:
-- **No core modification needed** - Just add new files
-- **Dependency injection** - Wire up plugins in main.py
-- **Easy testing** - Mock protocols in unit tests
-- **Clear contracts** - Protocols define expected behavior
+**Benefits**:
+- Add new capabilities without modifying existing code
+- Plugin providers are wired via dependency injection
+- Mock protocols for isolated unit testing
+- Protocols define clear contracts and expected behavior
 
 ---
 
